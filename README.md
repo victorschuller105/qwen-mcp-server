@@ -100,3 +100,7 @@ qwen-mcp-server/
 ├── .env.example
 └── README.md
 ```
+=======
+# qwen-mcp-server
+Model Context Protocol (MCP) server for Qwen desktop integration with trading tools
+>>>>>>> ea8bd488629b40b8303342c2add5df2a30a1640d
