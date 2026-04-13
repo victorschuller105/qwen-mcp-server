@@ -41,7 +41,7 @@ class MCPServer:
         ]
 
         routes = [
-            Route("/", endpoint=self.health, methods=["GET"]),
+            Route("/", endpoint=self.health, methods=["GET", "POST"]),
             Route("/mcp/info", endpoint=self.info, methods=["GET"]),
             Route("/mcp/tools", endpoint=self.list_tools, methods=["GET"]),
             Route("/mcp/execute", endpoint=self.execute_tool, methods=["POST"]),
@@ -51,7 +51,9 @@ class MCPServer:
         return Starlette(routes=routes, middleware=middleware)
 
     async def health(self, request):
-        """Health check endpoint"""
+        """Health check endpoint or root POST entrypoint"""
+        if request.method == "POST":
+            return await self.execute_tool(request)
         return JSONResponse({"status": "ok"})
 
     async def info(self, request):
