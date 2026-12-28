@@ -63,6 +63,11 @@ def test_hold_and_repeat(keys):
     assert events == ["press", "release"]
 
 
+def test_toggle_keys_are_swallowed():
+    logic = HotkeyLogic(0x14, lambda e: None, lambda: False)
+    assert logic.on_key(0x14, True, False) and logic.on_key(0x14, False, False)
+
+
 def test_shortcut_aborts_recording(keys):
     logic, events, _ = keys
     logic.on_key(0xA3, True, False)
@@ -142,7 +147,7 @@ def test_user_settings_are_merged(tmp_path):
 
 
 @pytest.mark.parametrize("text", ["hotkei: f13", "asr: turbo", "output:\n  tts: 1", "a: [", "- x",
-                                  "audio:\n  end_silence_ms: lang", "policy:\n  blocked_apps: a.exe"])
+                                  "audio:\n  end_silence_ms: lang", "policy:\n  blocked_apps: a.exe", "hotkey: 5"])
 def test_bad_settings_explain_themselves(tmp_path, text):
     (tmp_path / "settings.yaml").write_text(text)
     with pytest.raises(config.ConfigError):

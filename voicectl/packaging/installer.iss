@@ -31,6 +31,8 @@ Name: "{autoprograms}\voicectl"; Filename: "{app}\voicectl.exe"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "voicectl"; ValueData: """{app}\voicectl.exe"""; Tasks: autostart; Flags: uninsdeletevalue
+; Auch entfernen, wenn der Autostart erst später im Tray-Menü eingeschaltet wurde
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "voicectl"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
 Filename: "{app}\voicectl.exe"; Description: "voicectl jetzt starten"; Flags: nowait postinstall skipifsilent

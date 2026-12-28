@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+# Rechts-Alt fehlt: AltGr meldet Windows als Strg+Alt, das würde jede Aufnahme abbrechen.
 KEYS = {
-    "right ctrl": 0xA3, "left ctrl": 0xA2, "right shift": 0xA1, "right alt": 0xA5, "caps lock": 0x14,
+    "right ctrl": 0xA3, "left ctrl": 0xA2, "right shift": 0xA1, "caps lock": 0x14,
     "pause": 0x13, "scroll lock": 0x91, "insert": 0x2D,
     **{f"f{n}": 0x6F + n for n in range(1, 25)},
 }
 MOUSE = {"mouse4": 1, "mouse5": 2}  # XBUTTON1 / XBUTTON2
 _INJECTED = 0x10
 _ENTER, _ESC = 0x0D, 0x1B
+_MODIFIERS = {0xA1, 0xA2, 0xA3}
 _DOWN, _UP = (0x100, 0x104), (0x101, 0x105)
 
 
@@ -33,7 +35,9 @@ class HotkeyLogic:
             return False
         if vk == self.vk:
             self.set_held(down)
-            return False
+            # Feststelltaste, Pause oder F-Tasten sollen nicht nebenbei umschalten. Strg und
+            # Umschalt bleiben durchlässig, damit Tastenkürzel weiter gehen.
+            return vk not in _MODIFIERS
         if not down:
             if vk in self._swallow_up:
                 self._swallow_up.discard(vk)

@@ -39,6 +39,19 @@ def test_no_typing_after_focus_change(ctl):
     assert ctl.desktop.log == [] and ctl.ui.last[0] == "error"
 
 
+def test_tab_switch_to_trading_site_is_noticed(ctl):
+    """Gleiches Fenster, neuer Titel: Der Nutzer hat beim Sprechen den Tab gewechselt."""
+    ctl.desktop.front = Window(2, "BTC – TradingView - Google Chrome", "chrome.exe")
+    for text in ("schreibe 100", "neuer Tab", "scroll runter"):
+        ctl.handle(text, window=CHROME)
+    assert ctl.desktop.log == []
+    ctl.desktop.front = CHROME
+    ctl.handle("sende")
+    ctl.desktop.front = Window(2, "BTC – TradingView - Google Chrome", "chrome.exe")
+    ctl.confirm()
+    assert ctl.desktop.log == []
+
+
 CRITICAL = ["fahr den PC herunter", "neu starten", "abmelden", "lösche das", "sende die Nachricht"]
 
 

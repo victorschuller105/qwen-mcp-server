@@ -3,7 +3,7 @@
 # Dort nur eintragen, was abweichen soll. Danach voicectl neu starten.
 
 # Taste gedrückt halten = zuhören.
-# Möglich: right ctrl, right shift, right alt, caps lock, pause, scroll lock, f13 … f24, mouse4, mouse5
+# Möglich: right ctrl, right shift, left ctrl, caps lock, pause, scroll lock, f13 … f24, mouse4, mouse5
 hotkey: right ctrl
 
 asr:

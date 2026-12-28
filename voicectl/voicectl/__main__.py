@@ -132,6 +132,12 @@ def main() -> int:
     except (ConfigError, ValueError) as e:
         _message_box(str(e))
         return 1
+    except Exception as e:  # ohne Konsole wäre die App sonst einfach nicht da
+        import logging
+
+        logging.getLogger("voicectl").exception("Start fehlgeschlagen")
+        _message_box(f"voicectl konnte nicht starten:\n{e!r}")
+        return 1
     app.run()
     return 0
 

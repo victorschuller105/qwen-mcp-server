@@ -138,8 +138,13 @@ class Controller:
         try:
             if match.intent in INPUT_INTENTS:
                 self.desktop.wait_modifiers_released()
-                if self.desktop.foreground().handle != window.handle:
+                now = self.desktop.foreground()
+                if now.handle != window.handle:
                     raise ActionError("Das Fenster hat gewechselt, ich habe nichts ausgeführt")
+                # Gleiches Browserfenster, aber inzwischen ein gesperrter Tab?
+                decision = self.guard.check(match.intent, match.risk, now)
+                if decision.verdict is Verdict.BLOCK:
+                    raise ActionError(decision.reason)
             message = handlers.run(self, match, window, confirmed)
         except NeedsConfirmation as e:
             self._ask(match, window, e.question)

@@ -54,6 +54,8 @@ def _merge(base: dict, extra: dict, where: str) -> dict:
             raise ConfigError(f"{where}{key}: hier gehört true oder false hin")
         elif isinstance(out[key], (int, float)) and not isinstance(value, (int, float)):
             raise ConfigError(f"{where}{key}: hier gehört eine Zahl hin")
+        elif isinstance(out[key], str) and not isinstance(value, str):
+            raise ConfigError(f"{where}{key}: hier gehört ein Text hin")
         elif isinstance(out[key], list) and not isinstance(value, list):
             raise ConfigError(f"{where}{key}: hier gehört eine Liste hin, z. B. [a, b]")
         else:
