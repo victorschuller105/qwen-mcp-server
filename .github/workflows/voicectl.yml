@@ -99,6 +99,8 @@ jobs:
   # Der Weg aus der README ohne eigene .exe: offizielles Python, venv, Desktop-Symbol
   install-python:
     runs-on: windows-latest
+    defaults:
+      run: {working-directory: "${{ github.workspace }}"}
     timeout-minutes: 25
     steps:
       - uses: actions/setup-python@v5
