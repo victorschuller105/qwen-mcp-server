@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import logging.handlers
 import os
@@ -13,6 +14,7 @@ from . import autostart, shortcut
 from .actions.apps import AppIndex
 from .asr import create_engine
 from .audio.capture import Recorder
+from .audio.handsfree import utterances
 from .audio.vad import RATE, Endpointer, trim
 from .config import cache_dir, ensure_user_file, load_commands, load_settings
 from .controller import Controller
@@ -49,6 +51,7 @@ class VoiceApp:
         setup_logging(self.settings["logging"]["enabled"])
         self.history_log = logging.getLogger("voicectl.history")
         self.enabled = True
+        self.free = False  # dauerhaft zuhören
         self.events: queue.Queue = queue.Queue()
         output = self.settings["output"]
         self.overlay = Overlay(output["overlay"], output["overlay_seconds"])
@@ -56,7 +59,8 @@ class VoiceApp:
         self.overlay.show_widget = lambda visible: self.overlay.call(self.widget.show, visible)
         self.dot = StatusDot(self.overlay, output["dot_corner"]) if output["status_dot"] else None
         self.widget = Widget(
-            self.overlay, self.settings["hotkey"], cache_dir() / "widget.json", output["widget_on_top"]
+            self.overlay, self.settings["hotkey"], cache_dir() / "widget.json", output["widget_on_top"],
+            self.settings["toggle_key"],
         )
         if not output["widget"]:
             self.widget.window.withdraw()
@@ -72,7 +76,8 @@ class VoiceApp:
             self.settings, self.commands, self.desktop, self.apps, self.overlay, history=self._history
         )
         self.recorder = Recorder(self.settings["audio"]["device"])
-        self.hotkey = Hotkey(self.settings["hotkey"], self.post, lambda: self.controller.awaiting_confirmation)
+        self.hotkey = Hotkey(self.settings["hotkey"], self.post, lambda: self.controller.awaiting_confirmation,
+                             self.settings["toggle_key"])
         self.tray = Tray(self)
         self.engine = None
         self.worker = threading.Thread(target=self._work, name="worker", daemon=True)
@@ -80,10 +85,16 @@ class VoiceApp:
     # Von außen (Tray, Hook) --------------------------------------------------------
 
     def post(self, kind: str, value=None) -> None:
+        if kind == "toggle":  # sofort, auch mitten in Aufnahme oder Erkennung
+            if self.engine is None:
+                return
+            self.free = not self.free
+            self.enabled = self.enabled or self.free
         self.events.put((kind, value))
 
     def toggle_enabled(self) -> None:
         self.enabled = not self.enabled
+        self.free = False
         self._status("ready")
 
     def toggle_dictation(self) -> None:
@@ -137,7 +148,7 @@ class VoiceApp:
     def _status(self, state: str) -> None:
         if state == "ready":
             state = "off" if not self.enabled or self.engine is None else (
-                "dictation" if self.controller.dictation else "ready")
+                "listening" if self.free else "dictation" if self.controller.dictation else "ready")
         self.tray.set_state(state)
         self.overlay.call(self.widget.set_state, state)
         if self.dot:
@@ -168,6 +179,16 @@ class VoiceApp:
             self.overlay.toast(f"Die Spracherkennung startet nicht:\n{e}", "error", 20)
             return
         while True:
+            if self.free:
+                try:
+                    self._listen_free()
+                except ActionError as e:
+                    self.overlay.toast(str(e), "error")
+                except Exception:
+                    log.exception("Fehler beim Dauerzuhören")
+                    self.overlay.toast("Unerwarteter Fehler. Ich höre nicht mehr dauerhaft zu.", "error")
+                self.free = False
+                self._status("ready")
             try:
                 kind, value = self.events.get(timeout=0.1)
             except queue.Empty:
@@ -216,6 +237,8 @@ class VoiceApp:
             self.controller.cancel()
         elif kind == "text":
             self.controller.handle(value)
+        elif kind == "toggle" and not self.free:
+            self.overlay.toast("Dauerhaftes Zuhören ist aus", "info")
         elif kind == "press" and self.enabled and self.hotkey.logic.held:
             self._listen()
 
@@ -236,6 +259,48 @@ class VoiceApp:
         if not text:
             self.overlay.toast("Ich habe nichts gehört", "info")
         self.controller.handle(text, window)
+
+    def _listen_free(self) -> None:
+        """Bis zum nächsten Tastendruck jeden Satz prüfen und nur klare Befehle ausführen."""
+        config, window = self.settings["audio"], None
+
+        def setting(name: str):
+            return config[f"dictation_{name}" if self.controller.dictation else name]
+
+        def idle(speaking: bool) -> None:
+            try:
+                kind, value = self.events.get(timeout=0.12)
+            except queue.Empty:
+                if not speaking:
+                    self.controller.expire_confirmation()
+                return
+            if kind in ("confirm", "cancel", "text"):
+                self._handle(kind, value)
+                self._status("ready")
+
+        def on_speech() -> None:
+            nonlocal window
+            window = self.desktop.foreground()
+            self.controller.hold_confirmation()
+
+        self._status("ready")
+        self.overlay.toast("Ich höre dauerhaft zu. Sprich einfach, z. B. „öffne Chrome“.", "listen")
+        with contextlib.closing(utterances(
+            self.recorder, lambda: self.free and self.enabled, idle,
+            lambda: Endpointer(setting("end_silence_ms")), lambda: setting("max_duration_s"), on_speech,
+        )) as parts:
+            for audio in parts:
+                self._status("working")
+                speech = trim(audio)
+                text = self.engine.transcribe(speech, self.controller.dictation) if speech is not None else ""
+                if not self.free:  # währenddessen ausgeschaltet
+                    self.controller.expire_confirmation(force=True)
+                    break
+                if text and self.controller.ignores(text):  # nur anzeigen, nicht protokollieren
+                    self.overlay.call(self.widget.set_last, text, False)
+                else:
+                    self.controller.handle(text, window)
+                self._status("ready")
 
     def _record(self):
         """Bis Taste losgelassen, Sprechpause oder Höchstdauer. None = verworfen."""

@@ -34,7 +34,8 @@ class Tray:
         from pystray import MenuItem as Item
 
         self.icon = pystray.Icon("voicectl", image("off"), "voicectl startet …", Menu(
-            Item("Zuhören", lambda: app.toggle_enabled(), checked=lambda _: app.enabled, default=True),
+            Item("Eingeschaltet", lambda: app.toggle_enabled(), checked=lambda _: app.enabled, default=True),
+            Item("Dauerhaft zuhören", lambda: app.post("toggle"), checked=lambda _: app.free),
             Item("Diktat", lambda: app.toggle_dictation(), checked=lambda _: app.controller.dictation),
             Item("Befehle anzeigen", lambda: app.toggle_widget(), checked=lambda _: app.widget_visible()),
             Menu.SEPARATOR,

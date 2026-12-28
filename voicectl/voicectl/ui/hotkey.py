@@ -20,7 +20,9 @@ _DOWN, _UP = (0x100, 0x104), (0x101, 0x105)
 class HotkeyLogic:
     """Zustandsautomat ohne Windows-Abhängigkeit. on_key liefert True = Taste verschlucken."""
 
-    def __init__(self, vk: int | None, post: Callable[[str], None], awaiting: Callable[[], bool]):
+    def __init__(self, vk: int | None, post: Callable[[str], None], awaiting: Callable[[], bool],
+                 toggle_vk: int | None = None):
+        self.toggle_vk = toggle_vk
         self.vk, self.post, self.awaiting = vk, post, awaiting
         self.held = False
         self._swallow_up: set[int] = set()
@@ -33,6 +35,10 @@ class HotkeyLogic:
     def on_key(self, vk: int, down: bool, injected: bool) -> bool:
         if injected:  # eigene und fremde simulierte Eingaben zählen nie als Bedienung
             return False
+        if vk == self.toggle_vk and down and vk not in self._swallow_up:
+            self.post("toggle")
+            self._swallow_up.add(vk)
+            return True
         if vk == self.vk:
             self.set_held(down)
             # Feststelltaste, Pause oder F-Tasten sollen nicht nebenbei umschalten. Strg und
@@ -55,13 +61,17 @@ class HotkeyLogic:
 
 
 class Hotkey:
-    def __init__(self, name: str, post: Callable[[str], None], awaiting: Callable[[], bool]):
+    def __init__(self, name: str, post: Callable[[str], None], awaiting: Callable[[], bool],
+                 toggle: str = ""):
         from pynput import keyboard, mouse
 
         name = name.strip().lower()
         if name not in KEYS and name not in MOUSE:
             raise ValueError(f"Unbekannte Taste „{name}“. Möglich: {', '.join([*KEYS, *MOUSE])}")
-        self.logic = HotkeyLogic(KEYS.get(name), post, awaiting)
+        toggle = toggle.strip().lower()
+        if toggle and (toggle not in KEYS or toggle == name):
+            raise ValueError(f"toggle_key „{toggle}“ geht nicht. Möglich: {', '.join(k for k in KEYS if k != name)}")
+        self.logic = HotkeyLogic(KEYS.get(name), post, awaiting, KEYS.get(toggle))
         self._button = MOUSE.get(name)
         self._keyboard = keyboard.Listener(win32_event_filter=self._on_key)
         self._listeners = [self._keyboard]

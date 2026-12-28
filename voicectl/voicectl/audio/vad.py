@@ -36,7 +36,8 @@ class Endpointer:
         self.last_speech: int | None = None
 
     def finished(self, audio: np.ndarray) -> bool:
-        start = max(0, len(audio) - int(RATE * self.WINDOW_S))
+        # Vor dem ersten Wort alles ansehen: Beim Dauerzuhören läuft während der Erkennung Ton auf
+        start = 0 if self.last_speech is None else max(0, len(audio) - int(RATE * self.WINDOW_S))
         voiced = np.flatnonzero(self.probabilities(audio[start:]) > _THRESHOLD)
         if len(voiced):
             self.last_speech = start + int(voiced[-1] + 1) * FRAME

@@ -48,6 +48,23 @@ class Recorder:
             data = np.concatenate(self._chunks) if self._chunks else np.zeros(0, np.float32)
         return data if self._rate == RATE else resample(data, self._rate)
 
+    def alive(self) -> bool:
+        return self._stream is not None and self._stream.active
+
+    def keep_last(self, seconds: float) -> None:
+        """Älteres verwerfen, damit beim Dauerzuhören nichts anwächst."""
+        with self._lock:
+            total = sum(map(len, self._chunks))
+            while self._chunks and total - len(self._chunks[0]) >= seconds * self._rate:
+                total -= len(self._chunks.pop(0))
+
+    def take(self) -> np.ndarray:
+        """Bisheriges abholen und weiter aufnehmen."""
+        with self._lock:
+            chunks, self._chunks = self._chunks, []
+        data = np.concatenate(chunks) if chunks else np.zeros(0, np.float32)
+        return data if self._rate == RATE else resample(data, self._rate)
+
     def close(self) -> None:
         if self._stream is not None:
             self._stream.close()

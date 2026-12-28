@@ -11,7 +11,8 @@ import yaml
 from voicectl import config
 from voicectl.actions.apps import build_index
 from voicectl.asr.whispercpp import WhisperCppEngine
-from voicectl.audio.capture import load_file, resample
+from voicectl.audio.capture import Recorder, load_file, resample
+from voicectl.audio.handsfree import utterances
 from voicectl.audio.vad import FRAME, RATE, Endpointer, trim
 from voicectl.calibrate import Heard, align, learnable, parse_heard, report
 from voicectl.desktop import ActionError
@@ -66,6 +67,81 @@ def test_hold_and_repeat(keys):
 def test_toggle_keys_are_swallowed():
     logic = HotkeyLogic(0x14, lambda e: None, lambda: False)
     assert logic.on_key(0x14, True, False) and logic.on_key(0x14, False, False)
+
+
+def test_toggle_key_fires_once_and_is_swallowed():
+    events = []
+    logic = HotkeyLogic(0xA3, events.append, lambda: False, 0x7B)
+    for _ in range(3):  # Tastenwiederholung
+        assert logic.on_key(0x7B, True, False)
+    assert logic.on_key(0x7B, False, False)
+    assert events == ["toggle"]
+    logic.on_key(0x7B, True, False)
+    assert events == ["toggle", "toggle"]
+    assert not logic.on_key(0x7B, True, True) and len(events) == 2  # simulierte Tasten zählen nicht
+
+
+class FakeMic:
+    """Spielt Ton in 0,1-s-Stücken ab. 1 = Sprache, 0 = Stille."""
+
+    def __init__(self, seconds):
+        self.todo = [np.full(RATE // 10, v, np.float32) for v, s in seconds for _ in range(round(s * 10))]
+        self.rec, self.open = Recorder(), False
+
+    def start(self):
+        self.open = True
+
+    def stop(self):
+        self.open = False
+
+    def alive(self):
+        return self.open
+
+    def tick(self, n=1):
+        for _ in range(n):
+            if self.todo:
+                self.rec._chunks.append(self.todo.pop(0))
+
+    def __getattr__(self, name):
+        return getattr(self.rec, name)
+
+
+def _split(mic, busy=0, limit=30):
+    starts, found = [], []
+
+    def probabilities(audio):
+        return np.array([audio[i:i + 512].mean() for i in range(0, len(audio), 512)])
+
+    for audio in utterances(mic, lambda: bool(mic.todo), lambda speaking: mic.tick(),
+                            lambda: Endpointer(1200, probabilities), lambda: limit, lambda: starts.append(1)):
+        found.append((len(audio) / RATE, float(audio.sum()) / RATE))
+        mic.tick(busy)  # so lange dauert die Erkennung
+    assert len(starts) >= len(found) and not mic.open
+    return found
+
+
+def test_handsfree_splits_sentences():
+    found = _split(FakeMic([(0, 20), (1, 1.5), (0, 3), (1, 0.8), (0, 3)]))
+    assert [round(s, 1) for _, s in found] == [1.5, 0.8]
+    assert all(length < 4.5 for length, _ in found)  # lange Stille davor ist weg
+
+
+def test_handsfree_keeps_speech_during_recognition():
+    found = _split(FakeMic([(0, 1), (1, 1), (0, 1.5), (1, 1), (0, 4)]), busy=45)
+    assert [round(s, 1) for _, s in found] == [1.0, 1.0]
+
+
+def test_handsfree_has_a_length_limit():
+    found = _split(FakeMic([(1, 12), (0, 2)]), limit=5)
+    assert len(found) >= 2 and max(length for length, _ in found) <= 5.2
+
+
+def test_handsfree_microphone_unplugged():
+    mic = FakeMic([(0, 5)])
+    mic.alive = lambda: False
+    with pytest.raises(ActionError):
+        _split(mic)
+    assert not mic.open
 
 
 def test_shortcut_aborts_recording(keys):

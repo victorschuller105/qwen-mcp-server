@@ -39,6 +39,23 @@ def test_no_typing_after_focus_change(ctl):
     assert ctl.desktop.log == [] and ctl.ui.last[0] == "error"
 
 
+@pytest.mark.parametrize("text,ignored", [
+    ("öffne Chrome", False), ("lauter", False), ("38 minus 9", False), ("Fenster links", False),
+    ("Wir haben gestern über die Musik gesprochen.", True), ("Ich glaube, morgen wird das Wetter besser.", True),
+    ("Fensta linkz", True), ("Das Fenster ist links kaputt", True), ("Kannst du mir das Salz geben", True),
+])
+def test_handsfree_does_not_guess(ctl, text, ignored):
+    assert ctl.ignores(text) is ignored
+
+
+def test_handsfree_answers_and_dictation_are_heard(ctl):
+    ctl.handle("sende")
+    assert not ctl.ignores("bestätigen") and not ctl.ignores("irgendwas")  # bricht die Frage ab
+    ctl.cancel()
+    ctl.dictation = True
+    assert not ctl.ignores("Wir haben gestern gesprochen")
+
+
 def test_tab_switch_to_trading_site_is_noticed(ctl):
     """Gleiches Fenster, neuer Titel: Der Nutzer hat beim Sprechen den Tab gewechselt."""
     ctl.desktop.front = Window(2, "BTC – TradingView - Google Chrome", "chrome.exe")

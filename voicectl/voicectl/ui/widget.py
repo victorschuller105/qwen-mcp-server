@@ -14,6 +14,8 @@ from .tray import COLORS
 log = logging.getLogger(__name__)
 _BG, _FG, _DIM, _ACCENT = "#202124", "#f1f3f4", "#9aa0a6", "#8ab4f8"
 _KEY = "#010203"
+KEY_NAMES = {"right ctrl": "Strg rechts", "left ctrl": "Strg links", "right shift": "Umschalt rechts",
+             "caps lock": "Feststelltaste"}
 
 
 class StatusDot:
@@ -40,7 +42,8 @@ class StatusDot:
 class Widget:
     """Befehlsliste. Verschiebbar, einklappbar, nimmt dem aktiven Programm nie den Fokus."""
 
-    def __init__(self, overlay: Overlay, hotkey: str, state_file: Path, on_top: bool = True):
+    def __init__(self, overlay: Overlay, hotkey: str, state_file: Path, on_top: bool = True,
+                 toggle: str = ""):
         self.state_file = state_file
         self.state = {"x": None, "y": None, "open": True, "visible": True, **self._read()}
         self.window = overlay.new_window(click_through=False, on_top=on_top)
@@ -61,7 +64,10 @@ class Widget:
         self.fold.pack(side="right")
         self.fold.bind("<Button-1>", lambda _: self._set_open(not self.state["open"]))
 
-        self.last = tk.Label(frame, text=f"Halte „{hotkey}“ und sprich", bg=_BG, fg=_ACCENT, anchor="w",
+        hint = f"Halte „{KEY_NAMES.get(hotkey, hotkey)}“ und sprich"
+        if toggle:
+            hint += f"\n{toggle.upper()}: dauerhaft zuhören an/aus"
+        self.last = tk.Label(frame, text=hint, bg=_BG, fg=_ACCENT, anchor="w",
                              justify="left", font=("Segoe UI", 9), wraplength=310)
         self.last.pack(fill="x", padx=12, pady=(0, 6))
 
@@ -104,8 +110,8 @@ class Widget:
     def set_state(self, state: str) -> None:
         self.lamp.configure(fg=StatusDot.COLORS[state])
 
-    def set_last(self, transcript: str) -> None:
-        self.last.configure(text=f"Verstanden: „{transcript[:120]}“")
+    def set_last(self, transcript: str, understood: bool = True) -> None:
+        self.last.configure(text=f"{'Verstanden' if understood else 'Kein Befehl'}: „{transcript[:120]}“")
 
     def _set_open(self, is_open: bool) -> None:
         self.state["open"] = is_open

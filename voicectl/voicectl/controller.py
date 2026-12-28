@@ -74,6 +74,13 @@ class Controller:
 
     # Eingang -------------------------------------------------------------------
 
+    def ignores(self, transcript: str) -> bool:
+        """Beim Dauerzuhören: Gespräche nebenbei sind keine Befehle, deshalb hier nicht raten."""
+        if self.pending or self.dictation:
+            return False
+        match = self.router.route(transcript)
+        return match is None or (match.risk > 0 and match.score < 100)
+
     def handle(self, transcript: str, window: Window | None = None) -> None:
         """Ein erkanntes Transkript verarbeiten. window = Vordergrund beim Tastendruck."""
         window = window if window is not None else self.desktop.foreground()

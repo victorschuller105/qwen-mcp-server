@@ -5,6 +5,9 @@
 # Taste gedrückt halten = zuhören.
 # Möglich: right ctrl, right shift, left ctrl, caps lock, pause, scroll lock, f13 … f24, mouse4, mouse5
 hotkey: right ctrl
+# Einmal drücken = dauerhaft zuhören, noch einmal = aus. Das Mikrofon ist dann durchgehend offen.
+# Die Taste erreicht andere Programme nicht mehr. "" schaltet die Funktion ab.
+toggle_key: f12
 
 asr:
   engine: auto             # auto | faster-whisper | whispercpp

@@ -233,3 +233,53 @@ def test_desktop_shortcut():
         assert path.name == "Sprachsteuerung.lnk" and path.exists()
     finally:
         path.unlink(missing_ok=True)
+
+
+def test_handsfree_in_the_real_app(monkeypatch):
+    """F12: ein Befehl wird ausgeführt, ein Gespräch nur angezeigt, danach ist das Mikrofon zu."""
+    import time
+
+    import numpy as np
+    from test_parts import FakeMic
+
+    from voicectl import app as module
+    from voicectl.audio.vad import Endpointer
+
+    def probabilities(audio):
+        return np.array([audio[i:i + 512].mean() for i in range(0, len(audio), 512)])
+
+    monkeypatch.setattr(module, "trim", lambda audio: audio)
+    monkeypatch.setattr(module, "Endpointer", lambda ms: Endpointer(ms, probabilities))
+    app = module.VoiceApp()
+    try:
+        app.post("toggle")
+        assert not app.free  # vor dem Laden wirkungslos
+
+        said = ["Rechne 38 minus 9.", "Wir haben gestern über Musik gesprochen."]
+        seen = []
+
+        class Engine:
+            def transcribe(self, audio, dictation):
+                return said.pop(0)
+
+        class Mic(FakeMic):
+            def audio(self):
+                self.tick(2)
+                if not self.todo:
+                    app.post("toggle")
+                return self.rec.audio()
+
+        app.engine = Engine()
+        app.recorder = mic = Mic([(0, 2), (1, 1), (0, 2), (1, 1), (0, 3)])
+        monkeypatch.setattr(app.widget, "set_last", lambda *a: seen.append(a))
+        app.post("toggle")
+        assert app.free
+        app._listen_free()
+        assert not app.free and not mic.open and not said
+        for _ in range(20):
+            app.overlay.root.update()
+            time.sleep(0.02)
+        assert app.controller.last_calc is not None
+        assert seen == [("Rechne 38 minus 9.",), ("Wir haben gestern über Musik gesprochen.", False)]
+    finally:
+        app.overlay.root.destroy()

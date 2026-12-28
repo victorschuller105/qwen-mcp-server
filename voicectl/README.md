@@ -1,7 +1,7 @@
 # voicectl: Windows-PC per Sprache steuern
 
-Taste halten, sprechen, loslassen. voicectl erkennt deutsche Befehle direkt auf deinem PC, ohne Cloud
-und ohne dauerhaft offenes Mikrofon.
+Taste halten, sprechen, loslassen. voicectl erkennt deutsche Befehle direkt auf deinem PC, ohne Cloud.
+Das Mikrofon ist nur offen, solange du die Taste hältst oder das dauerhafte Zuhören eingeschaltet hast.
 
 ## Installieren
 
@@ -57,6 +57,11 @@ verschieben, mit „–“ einklappen, mit „✕“ schließen. „Hilfe“ hol
 
 Fast jeder Befehl folgt demselben Muster: **Tätigkeit + Was**, zum Beispiel „öffne“ + „Chrome“. Höflichkeiten
 wie „bitte“ oder „kannst du mal“ stören nicht.
+
+**Ohne Taste halten:** **F12** schaltet das dauerhafte Zuhören ein, noch einmal F12 wieder aus. Solange der
+Punkt rot ist, ist das Mikrofon offen und jeder Satz wird auf deinem PC geprüft. Nur klare Befehle werden
+ausgeführt, andere Sätze ignoriert und nicht protokolliert. Fernseher, Musik mit Gesang oder andere Personen können trotzdem
+einen Befehl auslösen. F12 erreicht andere Programme nicht mehr, eine andere Taste stellst du mit `toggle_key` ein.
 
 **Rechte Strg-Taste gedrückt halten**, sprechen, loslassen. Das Symbol neben der Uhr zeigt den Zustand:
 grau = aus, blau = bereit, rot = hört zu, gelb = arbeitet, grün = Diktat bereit.
