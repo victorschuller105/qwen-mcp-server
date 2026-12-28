@@ -1,0 +1,126 @@
+# voicectl: Windows-PC per Sprache steuern
+
+Taste halten, sprechen, loslassen. voicectl erkennt deutsche Befehle direkt auf deinem PC, ohne Cloud
+und ohne dauerhaft offenes Mikrofon.
+
+## Installieren
+
+**Mit Installer:** Auf GitHub unter *Actions → voicectl → letzter Lauf → Artifacts* `voicectl-setup`
+herunterladen und starten. Adminrechte sind nicht nötig. Der Installer ist nicht signiert, deshalb warnt
+Windows SmartScreen beim ersten Start.
+
+**Aus dem Quellcode** (Python 3.12, im Ordner `voicectl`):
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -e .            # mit NVIDIA-Karte: pip install -e .[cuda]
+python -m voicectl
+```
+
+Beim ersten Start lädt voicectl einmalig das Sprachmodell (small etwa 0,5 GB, large-v3-turbo etwa 1,6 GB).
+Danach braucht es kein Internet mehr.
+
+| Dein PC | Einstellung |
+|---|---|
+| NVIDIA-Karte | Quellcode-Installation mit `[cuda]`, dann automatisch large-v3-turbo |
+| AMD- oder Intel-Karte | Vulkan-Build von whisper.cpp besorgen, `asr.whispercpp_server` und `asr.whispercpp_model` setzen |
+| Nur Prozessor | nichts, es läuft das Modell `small` |
+
+Der fertige Installer enthält keine CUDA-Bibliotheken und rechnet auf dem Prozessor.
+
+## Bedienen
+
+**Rechte Strg-Taste gedrückt halten**, sprechen, loslassen. Das Symbol neben der Uhr zeigt den Zustand:
+grau = aus, blau = bereit, rot = hört zu, gelb = arbeitet, grün = Diktat bereit.
+
+| Befehl | Beispiele |
+|---|---|
+| Programme | „öffne Chrome“, „wechsle zu Word“, „schließe Spotify“ |
+| Schreiben | „schreibe Grüße aus Köln“, „rückgängig“ |
+| Diktat | „Diktat starten“, dann frei sprechen mit „Komma“, „Punkt“, „neue Zeile“, zuletzt „Diktat beenden“ |
+| Rechnen | „rechne 38 minus 9“, „was ist 15 Prozent von 80“. Das Ergebnis liegt in der Zwischenablage. |
+| Fenster | „Fenster links“, „maximiere“, „minimiere“, „schließe das Fenster“ |
+| Ton und Musik | „lauter“, „Lautstärke 30 Prozent“, „stumm“, „Pause“, „nächstes Lied“ |
+| Browser | „neuer Tab“, „zurück“, „suche nach Pizza in Hamburg“, „scroll runter“ |
+| Klicken | „zeige Nummern“, dann „klick 7“. Ohne Nummern: „zeige Raster“, „Feld 5“, „klick“ |
+| Neuer Name | „merke Krachkiste heißt Rekordbox“ |
+
+„100 plus 19 Prozent“ ergibt 119, wie auf dem Taschenrechner.
+
+## Sicherheit
+
+- **Mit Rückfrage:** herunterfahren, neu starten, abmelden, löschen, absenden, Schaltflächen wie „Senden“.
+  Antworte mit „bestätigen“ oder Enter. Nach 5 Sekunden bricht voicectl ab.
+- **Nie per Sprache:** Kaufen, Bezahlen, Orders. In Programmen aus `policy.blocked_apps` und Fenstern aus
+  `policy.blocked_titles` sendet voicectl keine Tasten, Texte oder Klicks. **Trage dort deine
+  Trading-Programme ein**, die Liste enthält nur Beispiele.
+- **DJ-Modus:** Ist Rekordbox im Vordergrund, gelten nur wenige harmlose Befehle.
+- **Wechselt das Fenster** zwischen Sprechen und Ausführen, passiert nichts.
+- **Audio** bleibt im Arbeitsspeicher. Das Protokoll enthält Transkript und Aktion, auch diktierten Text. Mit
+  `logging.enabled: false` schaltest du es ab.
+
+Grenzen: Fenster mit Adminrechten und die UAC-Abfrage lassen sich nicht bedienen. Beim Raster-Klick liest
+voicectl die Beschriftung unter dem Zeiger. Liefert das Programm keine, entfällt die Kauf- und Sende-Prüfung.
+Windows Sprachzugriff nicht gleichzeitig zuhören lassen.
+
+## Deine Aussprache testen und lernen
+
+`voicectl-cli.exe` liegt im Installationsordner `%LOCALAPPDATA%\Programs\voicectl`. Im Quellcode heißt es
+stattdessen `python -m voicectl`.
+
+**Testsätze einsprechen.** Nichts wird ausgeführt, am Ende steht deine Trefferquote mit Latenz:
+
+```powershell
+voicectl-cli --sprachtest
+```
+
+**Zahlen aufnehmen.** Sag 1 bis 180 der Reihe nach auf, mit einer kurzen Pause nach jeder Zahl. wav, mp3 und
+m4a gehen:
+
+```powershell
+voicectl-cli --kalibrieren zahlen.m4a --von 1 --bis 180
+voicectl-cli --kalibrieren zahlen.m4a --von 1 --bis 180 --speichern
+```
+
+Der Bericht nennt jede falsch verstandene Zahl. `--speichern` merkt sich eindeutige Hörfehler, etwa
+„dreizen“ für 13. Verwechselt die Erkennung zwei echte Zahlen (16 statt 60), wird das nur gemeldet. Dann hilft
+ein größeres Modell oder ein besseres Mikrofon.
+
+**Simulierte Stimmen** (für Entwickler, `pip install piper-tts`): zwölf Stimmen in sieben Sprechweisen,
+darunter schnell, langsam, Rauschen und Musik.
+
+```powershell
+python -m voicectl.speechtest --synthetisch
+```
+
+## Anpassen
+
+Tray-Menü → *Einstellungen öffnen* oder *Befehle und Apps öffnen*. Alle Werte sind dort erklärt, danach
+voicectl neu starten. `voicectl-cli --text "öffne Chrome"` zeigt, wie ein Satz verstanden wird, ohne ihn
+auszuführen.
+
+Optional übersetzt ein lokales LLM freie Formulierungen (`llm.enabled: true`, braucht Ollama mit `qwen3:8b`).
+Es darf nur harmlose Befehle auswählen.
+
+## Entwickeln
+
+```powershell
+pip install -e .[dev,build]
+pytest
+pyinstaller --noconfirm packaging/voicectl.spec
+iscc packaging\installer.iss
+```
+
+| Ordner | Aufgabe |
+|---|---|
+| `audio/`, `asr/` | Aufnahme, Sprachpausen, Spracherkennung |
+| `nlu/` | Zahlwörter, Normalisierung, Router, LLM-Fallback |
+| `policy/` | Risikostufen, Sperrlisten, DJ-Modus |
+| `actions/` | Rechner, App-Index, Klicken, alle Befehle |
+| `desktop/` | einzige Stelle mit Windows-Aufrufen |
+| `ui/` | Tray, Overlay, Hotkey, Vorlesen |
+
+Lizenzen: faster-whisper, Silero VAD, rapidfuzz, sounddevice, pycaw, comtypes und PyYAML stehen unter MIT,
+Pillow unter MIT-CMU, pystray und pynput unter LGPL-3.0 (im one-folder-Build austauschbar), PyInstaller unter
+GPL mit Ausnahme für gebaute Programme. Die optionalen CUDA-Pakete sind proprietär (NVIDIA).

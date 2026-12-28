@@ -1,0 +1,59 @@
+# Einstellungen von voicectl.
+# Eigene Werte kommen nach %APPDATA%\voicectl\settings.yaml (Tray-Menü: „Einstellungen öffnen“).
+# Dort nur eintragen, was abweichen soll. Danach voicectl neu starten.
+
+# Taste gedrückt halten = zuhören.
+# Möglich: right ctrl, right shift, right alt, caps lock, pause, scroll lock, f13 … f24, mouse4, mouse5
+hotkey: right ctrl
+
+asr:
+  engine: auto             # auto | faster-whisper | whispercpp
+  model: auto              # auto = large-v3-turbo mit NVIDIA-GPU, sonst small
+  device: auto             # auto | cuda | cpu
+  compute_type: auto       # auto = int8_float16 auf GPU, int8 auf CPU
+  beam_size: 2             # für Befehle; Diktat nutzt immer 5
+  # Nur für AMD/Intel-GPU: Vulkan-Build von whisper.cpp. voicectl startet den Server lokal.
+  whispercpp_server: ""    # z. B. C:\whisper\whisper-server.exe
+  whispercpp_model: ""     # z. B. C:\whisper\ggml-large-v3-turbo-q5_0.bin
+  whispercpp_port: 8178
+
+audio:
+  device: null             # null = Standardmikrofon, sonst Name oder Nummer
+  end_silence_ms: 1200     # so viel Stille beendet die Aufnahme, auch bei gehaltener Taste
+  dictation_end_silence_ms: 3000
+  min_duration_ms: 300
+  max_duration_s: 30
+  dictation_max_duration_s: 120
+
+matching:
+  fuzzy_threshold: 85      # 0–100, höher = strenger
+
+output:
+  overlay: true
+  overlay_seconds: 3.5
+  tts: false               # Ergebnisse vorlesen (Windows-Stimme)
+  calc_clipboard: true     # Rechenergebnis in die Zwischenablage
+
+typing:
+  clipboard_from_chars: 200   # ab dieser Länge einfügen statt tippen
+  # „neue Zeile“ im Diktat. shift+enter, weil Enter in Chats die Nachricht abschicken würde.
+  newline_key: shift+enter
+
+policy:
+  confirm_seconds: 5
+  # DJ-Modus: Ist so ein Programm im Vordergrund, gelten nur diese Befehle.
+  dj_mode_apps: [rekordbox.exe]
+  dj_mode_intents: [open_app, switch_app, calculate, cancel, confirm, help]
+  # Hier sendet voicectl nie Tasten, Text oder Klicks (Beispiele, bitte anpassen).
+  blocked_apps: [TradingView.exe, tws.exe, terminal64.exe, NinjaTrader.exe]
+  # Dasselbe für Fenstertitel, etwa Handelsseiten im Browser.
+  blocked_titles: [TradingView, Trader Workstation, MetaTrader]
+
+llm:                       # optionaler Fallback, wenn keine Regel passt
+  enabled: false
+  url: http://127.0.0.1:11434
+  model: qwen3:8b
+  timeout_s: 20
+
+logging:
+  enabled: true            # Transkript und Aktion, nie Audio

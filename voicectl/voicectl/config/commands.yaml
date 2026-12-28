@@ -1,0 +1,244 @@
+# Apps mit Aliasen und Befehle mit Satzmustern.
+# Eigene Einträge kommen nach %APPDATA%\voicectl\commands.yaml: Apps werden ergänzt,
+# Befehle mit gleichem intent und args bekommen deine Muster zusätzlich.
+#
+# Platzhalter: {app} App-Name · {text} freier Text · {expr} Rechnung · {num} Zahl
+# risk: 0 sofort · 1 sofort mit Rückgängig-Hinweis · 2 mit Bestätigung · 3 verboten
+# Das Mindestrisiko kritischer Befehle steht im Code und lässt sich hier nicht senken.
+
+apps:
+  chrome:
+    name: Google Chrome
+    aliases: [chrome, google chrome, browser, krom]
+    exe: chrome.exe
+  rekordbox:
+    aliases: [rekordbox, record box, rekord box, recordbox, rekobox]
+    exe: rekordbox.exe
+  rechner:
+    aliases: [rechner, taschenrechner, calculator]
+    target: "ms-calculator:"
+  einstellungen:
+    aliases: [einstellungen, windows einstellungen, systemeinstellungen]
+    target: "ms-settings:"
+  explorer:
+    aliases: [explorer, datei explorer, dateien, windows explorer]
+    target: explorer.exe
+    exe: explorer.exe
+  editor:
+    aliases: [editor, notepad, texteditor, notizblock]
+    target: notepad.exe
+    exe: notepad.exe
+
+commands:
+  # Apps und Fenster ------------------------------------------------------
+  - intent: open_app
+    patterns: ["öffne {app}", "öffnen {app}", "starte {app}", "start {app}", "mach {app} auf", "mach {app} an", "kannst du {app} öffnen", "öffne die app {app}"]
+    risk: 0
+  - intent: switch_app
+    patterns: ["wechsle zu {app}", "wechsel zu {app}", "geh zu {app}", "zeig {app}"]
+    risk: 0
+  - intent: window
+    args: {op: close}
+    patterns: ["schließe fenster", "schließe das fenster", "fenster schließen", "schließe dieses fenster"]
+    risk: 1
+  - intent: window
+    args: {op: minimize}
+    patterns: ["minimiere", "minimieren", "fenster minimieren", "minimiere das fenster", "minimiere fenster"]
+    risk: 0
+  - intent: window
+    args: {op: maximize}
+    patterns: ["maximiere", "maximieren", "fenster maximieren", "maximiere das fenster", "maximiere fenster", "vollbild"]
+    risk: 0
+  - intent: window
+    args: {op: restore}
+    patterns: ["fenster wiederherstellen", "fenster verkleinern"]
+    risk: 0
+  - intent: window
+    args: {op: left}
+    patterns: ["fenster links", "fenster nach links", "links andocken"]
+    risk: 0
+  - intent: window
+    args: {op: right}
+    patterns: ["fenster rechts", "fenster nach rechts", "rechts andocken"]
+    risk: 0
+  - intent: reload_apps
+    patterns: ["apps neu laden", "app liste neu laden", "lade die apps neu"]
+    risk: 0
+  - intent: learn_alias
+    patterns: ["merke {alias} heißt {app}", "merke dir {alias} heißt {app}", "merk dir {alias} heißt {app}"]
+    risk: 0
+
+  # Schreiben -------------------------------------------------------------
+  - intent: dictation
+    args: {active: true}
+    patterns: ["diktat starten", "diktat start", "starte diktat", "diktiermodus an", "diktatmodus an", "diktat an"]
+    risk: 0
+  - intent: dictation
+    args: {active: false}
+    patterns: ["diktat beenden", "diktat stopp", "diktat ende", "beende diktat", "diktiermodus aus", "diktatmodus aus", "diktat aus"]
+    risk: 0
+  - intent: type_text
+    patterns: ["schreibe {text}", "schreib {text}", "tippe {text}"]
+    risk: 1
+  - intent: undo
+    patterns: ["rückgängig", "mach das rückgängig", "rückgängig machen"]
+    risk: 1
+
+  # Rechnen ---------------------------------------------------------------
+  - intent: calculate
+    args: {show_in_calculator: true}
+    patterns: ["zeig im rechner {expr}", "rechne im rechner {expr}"]
+    risk: 0
+  - intent: show_in_calculator
+    patterns: ["zeig im rechner", "zeig das im rechner", "zeig es im rechner"]
+    risk: 0
+  - intent: calculate
+    patterns: ["rechne {expr}", "rechne aus {expr}", "berechne {expr}", "rechen {expr}", "rechne aus was {expr} ist"]
+    risk: 0
+  - intent: calculate
+    args: {only_if_expression: true}
+    patterns: ["was ist {expr}", "was sind {expr}", "wie viel ist {expr}", "wieviel ist {expr}", "was ergibt {expr}", "was macht {expr}", "wat is {expr}", "was is {expr}", "wie viel sind {expr}"]
+    risk: 0
+
+  # Lautstärke und Medien ---------------------------------------------------
+  - intent: volume
+    args: {op: up}
+    patterns: ["lauter", "mach lauter", "mach es lauter", "mach's lauter", "dreh lauter", "mach die musik lauter", "lautstärke hoch", "lautstärke erhöhen"]
+    risk: 0
+  - intent: volume
+    args: {op: down}
+    patterns: ["leiser", "mach leiser", "mach es leiser", "mach's leiser", "dreh leiser", "mach die musik leiser", "lautstärke runter", "lautstärke verringern"]
+    risk: 0
+  - intent: volume
+    args: {op: set}
+    patterns: ["lautstärke {num} prozent", "lautstärke {num}", "lautstärke auf {num} prozent", "lautstärke auf {num}", "stelle die lautstärke auf {num} prozent"]
+    risk: 0
+  - intent: volume
+    args: {op: mute}
+    patterns: ["stumm", "ton aus", "stummschalten", "stumm schalten"]
+    risk: 0
+  - intent: volume
+    args: {op: unmute}
+    patterns: ["ton an", "stumm aus", "stummschaltung aufheben"]
+    risk: 0
+  - intent: media
+    args: {op: play_pause}
+    patterns: ["pause", "musik pause", "play", "abspielen", "weiterspielen", "musik an", "musik aus"]
+    risk: 0
+  - intent: media
+    args: {op: next}
+    patterns: ["nächster titel", "nächstes lied", "nächster song"]
+    risk: 0
+  - intent: media
+    args: {op: previous}
+    patterns: ["vorheriger titel", "voriger titel", "vorheriges lied", "letztes lied"]
+    risk: 0
+
+  # Browser und Scrollen ----------------------------------------------------
+  - intent: web_search
+    patterns: ["suche nach {text}", "google nach {text}", "suche im internet nach {text}"]
+    risk: 0
+  - intent: browser
+    args: {op: new_tab}
+    patterns: ["neuer tab", "neuen tab öffnen", "öffne neuen tab", "öffne einen neuen tab"]
+    risk: 0
+  - intent: browser
+    args: {op: close_tab}
+    patterns: ["schließe tab", "schließe den tab", "tab schließen"]
+    risk: 1
+  - intent: browser
+    args: {op: reopen_tab}
+    patterns: ["tab wiederherstellen", "letzten tab öffnen"]
+    risk: 0
+  - intent: browser
+    args: {op: back}
+    patterns: ["zurück", "seite zurück", "geh zurück"]
+    risk: 0
+  - intent: browser
+    args: {op: forward}
+    patterns: ["seite vor", "vorwärts"]
+    risk: 0
+  - intent: browser
+    args: {op: reload}
+    patterns: ["seite neu laden", "neu laden", "aktualisieren"]
+    risk: 0
+  - intent: scroll
+    args: {op: down}
+    patterns: ["scroll runter", "scrolle runter", "scroll nach unten", "scrolle nach unten", "runter scrollen"]
+    risk: 0
+  - intent: scroll
+    args: {op: up}
+    patterns: ["scroll hoch", "scrolle hoch", "scroll nach oben", "scrolle nach oben", "hoch scrollen"]
+    risk: 0
+  - intent: scroll
+    args: {op: bottom}
+    patterns: ["ganz nach unten", "scroll ganz nach unten", "scrolle ganz nach unten"]
+    risk: 0
+  - intent: scroll
+    args: {op: top}
+    patterns: ["ganz nach oben", "scroll ganz nach oben", "scrolle ganz nach oben"]
+    risk: 0
+
+  # Klicken per Nummer ------------------------------------------------------
+  - intent: show_numbers
+    patterns: ["zeige nummern", "zeig nummern", "nummern anzeigen", "nummern"]
+    risk: 0
+  - intent: show_grid
+    patterns: ["zeige raster", "zeig raster", "raster anzeigen", "raster"]
+    risk: 0
+  - intent: hide_overlay
+    patterns: ["nummern ausblenden", "raster ausblenden", "nummern weg", "raster weg"]
+    risk: 0
+  - intent: click
+    patterns: ["klick {num}", "klicke {num}", "klick auf {num}", "klicke auf {num}", "klicke auf die {num}"]
+    risk: 0
+  - intent: click
+    patterns: ["klick", "klicken"]
+    risk: 0
+  - intent: refine_grid
+    patterns: ["feld {num}", "raster {num}"]
+    risk: 0
+
+  # Kritisch: immer mit Bestätigung -----------------------------------------
+  - intent: power
+    args: {op: shutdown}
+    patterns: ["herunterfahren", "fahr den pc herunter", "fahre den pc herunter", "fahr den computer herunter", "pc herunterfahren", "pc ausschalten", "schalte den pc aus"]
+    risk: 2
+  - intent: power
+    args: {op: restart}
+    patterns: ["neu starten", "neustart", "pc neu starten", "starte den pc neu", "starte neu"]
+    risk: 2
+  - intent: power
+    args: {op: logoff}
+    patterns: ["abmelden", "melde mich ab"]
+    risk: 2
+  - intent: abort_shutdown
+    patterns: ["herunterfahren abbrechen", "neustart abbrechen", "nicht herunterfahren"]
+    risk: 0
+  - intent: delete
+    patterns: ["lösche", "löschen", "lösche das", "lösche die auswahl", "auswahl löschen"]
+    risk: 2
+  - intent: send
+    patterns: ["sende", "senden", "absenden", "abschicken", "sende die nachricht", "nachricht senden", "schick ab"]
+    risk: 2
+
+  # Per Sprache verboten ------------------------------------------------------
+  - intent: forbidden
+    patterns: ["kaufe {text}", "kaufen", "verkaufe {text}", "verkaufen", "jetzt kaufen", "bezahle {text}", "bezahlen", "bezahle", "order {text}", "überweise {text}", "bestelle {text}"]
+    risk: 3
+
+  # Steuerung -----------------------------------------------------------------
+  - intent: confirm
+    patterns: ["bestätigen", "bestätige", "ja bestätigen", "bestätigt"]
+    risk: 0
+  - intent: cancel
+    patterns: ["abbrechen", "abbruch", "nein", "stopp"]
+    risk: 0
+  - intent: help
+    patterns: ["hilfe", "was kannst du", "zeige befehle", "welche befehle gibt es"]
+    risk: 0
+
+  # Allgemeine Schließen-Regel, damit „schließe Fenster/Tab“ vorher greift.
+  - intent: close_app
+    patterns: ["schließe {app}", "schließ {app}", "beende {app}", "mach {app} zu"]
+    risk: 1

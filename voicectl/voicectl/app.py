@@ -1,0 +1,233 @@
+"""Die laufende Anwendung: Hauptthread = Overlay, Worker = Aufnahme, Erkennung, Aktionen."""
+
+from __future__ import annotations
+
+import logging
+import logging.handlers
+import os
+import queue
+import threading
+import time
+
+from . import autostart
+from .actions.apps import AppIndex
+from .asr import create_engine
+from .audio.capture import Recorder
+from .audio.vad import RATE, Endpointer, trim
+from .config import cache_dir, ensure_user_file, load_commands, load_settings
+from .controller import Controller
+from .desktop import ActionError
+from .desktop.win32 import Win32Desktop
+from .ui.hotkey import Hotkey
+from .ui.overlay import Overlay
+from .ui.tray import Tray
+
+log = logging.getLogger(__name__)
+LOG_FILE = "voicectl.log"
+
+
+def setup_logging(enabled: bool) -> None:
+    """enabled steuert den Verlauf (Transkript und Aktion). Fehler werden immer notiert."""
+    folder = cache_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(
+        folder / LOG_FILE, maxBytes=1_000_000, backupCount=2, encoding="utf-8"
+    )
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.WARNING)
+    logging.getLogger("voicectl").setLevel(logging.INFO)
+    logging.getLogger("voicectl.history").disabled = not enabled
+
+
+class VoiceApp:
+    def __init__(self) -> None:
+        self.settings = load_settings()
+        self.commands = load_commands()
+        setup_logging(self.settings["logging"]["enabled"])
+        self.history_log = logging.getLogger("voicectl.history")
+        self.enabled = True
+        self.events: queue.Queue = queue.Queue()
+        output = self.settings["output"]
+        self.overlay = Overlay(output["overlay"], output["overlay_seconds"])
+        self.overlay.status = self._status
+        self.desktop = Win32Desktop()
+        self.apps = AppIndex(
+            self.commands["apps"], self.commands["learned"], cache_dir() / "apps.json",
+            self.settings["matching"]["fuzzy_threshold"],
+        )
+        self.controller = Controller(
+            self.settings, self.commands, self.desktop, self.apps, self.overlay, history=self._history
+        )
+        self.recorder = Recorder(self.settings["audio"]["device"])
+        self.hotkey = Hotkey(self.settings["hotkey"], self.post, lambda: self.controller.awaiting_confirmation)
+        self.tray = Tray(self)
+        self.engine = None
+        self.worker = threading.Thread(target=self._work, name="worker", daemon=True)
+
+    # Von außen (Tray, Hook) --------------------------------------------------------
+
+    def post(self, kind: str, value=None) -> None:
+        self.events.put((kind, value))
+
+    def toggle_enabled(self) -> None:
+        self.enabled = not self.enabled
+        self._status("ready")
+
+    def toggle_dictation(self) -> None:
+        self.post("text", "Diktat beenden" if self.controller.dictation else "Diktat starten")
+
+    @staticmethod
+    def autostart() -> bool:
+        return autostart.is_enabled()
+
+    @staticmethod
+    def toggle_autostart() -> None:
+        autostart.set_enabled(not autostart.is_enabled())
+
+    def open_file(self, name: str) -> None:
+        os.startfile(ensure_user_file(name))
+
+    def open_log(self) -> None:
+        os.startfile(cache_dir() / LOG_FILE)
+
+    def quit(self) -> None:
+        self.overlay.call(self.overlay.root.quit)
+
+    def _history(self, transcript: str, action: str) -> None:
+        self.history_log.info("„%s“ → %s", transcript, action)
+
+    def _status(self, state: str) -> None:
+        if state == "ready":
+            state = "off" if not self.enabled or self.engine is None else (
+                "dictation" if self.controller.dictation else "ready")
+        self.tray.set_state(state)
+
+    # Hauptthread ----------------------------------------------------------------------
+
+    def run(self) -> None:
+        self.tray.start()
+        self.hotkey.start()
+        self.worker.start()
+        try:
+            self.overlay.root.mainloop()
+        finally:
+            self.hotkey.stop()
+            self.recorder.close()
+            self.tray.stop()
+
+    # Worker --------------------------------------------------------------------------------
+
+    def _work(self) -> None:
+        import comtypes
+
+        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        try:
+            self._load()
+        except Exception as e:
+            log.exception("Start fehlgeschlagen")
+            self.overlay.toast(f"Die Spracherkennung startet nicht:\n{e}", "error", 20)
+            return
+        while True:
+            try:
+                kind, value = self.events.get(timeout=0.1)
+            except queue.Empty:
+                self.controller.expire_confirmation()
+                continue
+            try:
+                self._handle(kind, value)
+            except ActionError as e:
+                self.overlay.toast(str(e), "error")
+            except Exception:
+                log.exception("Fehler bei Ereignis %s", kind)
+                self.overlay.toast("Unerwarteter Fehler. Details stehen im Protokoll.", "error")
+            finally:
+                self._status("ready")
+
+    def _load(self) -> None:
+        self.overlay.toast("voicectl startet, das Sprachmodell wird geladen …", "info", 600)
+        threading.Thread(target=self._load_apps, name="apps", daemon=True).start()
+        if self.settings["output"]["tts"]:
+            from .ui.tts import Speaker
+
+            self.controller.speak = Speaker()
+        self.engine = create_engine(
+            self.settings["asr"], self.apps.hotwords(), lambda text: self.overlay.toast(text, "info", 1800)
+        )
+        trim(self.recorder.audio())  # VAD-Modell vorladen
+        while not self.events.empty():  # Tastendrücke während des Ladens verwerfen
+            self.events.get_nowait()
+        log.info("Bereit: %s", self.engine.description)
+        self.overlay.toast(
+            f"Bereit. „{self.settings['hotkey']}“ gedrückt halten und sprechen.\n{self.engine.description}", "ok"
+        )
+        self._status("ready")
+
+    def _load_apps(self) -> None:
+        try:
+            log.info("%s Programme im Index", self.apps.load())
+        except Exception:
+            log.exception("App-Index fehlgeschlagen")
+            self.overlay.toast("Die Programmliste ließ sich nicht laden. Sag „Apps neu laden“.", "error")
+
+    def _handle(self, kind: str, value) -> None:
+        if kind == "confirm":
+            self.controller.confirm()
+        elif kind == "cancel":
+            self.controller.cancel()
+        elif kind == "text":
+            self.controller.handle(value)
+        elif kind == "press" and self.enabled and self.hotkey.logic.held:
+            self._listen()
+
+    def _listen(self) -> None:
+        window = self.desktop.foreground()
+        self.controller.hold_confirmation()
+        audio = self._record()
+        if audio is None:
+            self.overlay.hide_toast()
+            self.controller.expire_confirmation(force=True)
+            return
+        self._status("working")
+        started = time.monotonic()
+        speech = trim(audio)
+        text = self.engine.transcribe(speech, self.controller.dictation) if speech is not None else ""
+        log.info("Erkennung: %.0f ms für %.1f s Audio", (time.monotonic() - started) * 1000, len(audio) / RATE)
+        self.overlay.hide_toast()
+        if not text:
+            self.overlay.toast("Ich habe nichts gehört", "info")
+        self.controller.handle(text, window)
+
+    def _record(self):
+        """Bis Taste losgelassen, Sprechpause oder Höchstdauer. None = verworfen."""
+        config, dictation = self.settings["audio"], self.controller.dictation
+        prefix = "dictation_" if dictation else ""
+        endpoint = Endpointer(config[f"{prefix}end_silence_ms"])
+        limit = config[f"{prefix}max_duration_s"]
+        self.recorder.start()
+        started = time.monotonic()
+        self._status("listening")
+        self.overlay.toast("Ich höre zu …", "listen", limit)
+        next_check, aborted = started + 0.5, False
+        try:
+            while self.hotkey.logic.held and time.monotonic() - started < limit:
+                try:
+                    kind, _ = self.events.get(timeout=0.03)
+                    aborted = kind in ("abort", "cancel")
+                    if kind in ("abort", "cancel", "release"):
+                        break
+                except queue.Empty:
+                    pass
+                if time.monotonic() >= next_check:
+                    if endpoint.finished(self.recorder.audio()):
+                        break
+                    next_check = time.monotonic() + 0.2
+            if not aborted:
+                time.sleep(0.12)  # die letzte Silbe steckt noch im Puffer
+        finally:
+            audio = self.recorder.stop()
+        too_short = (time.monotonic() - started) * 1000 < config["min_duration_ms"] + 120
+        return None if aborted or too_short else audio
+
+

@@ -1,0 +1,44 @@
+# Testsätze für den Sprachtest. say = was gesprochen wird, dann das erwartete Ergebnis.
+# Dialekt steht so da, wie er klingt, damit die Sprachausgabe ihn entsprechend ausspricht.
+- {say: "Öffne Chrome.", intent: open_app, app: chrome}
+- {say: "Öffne Rekordbox.", intent: open_app, app: rekordbox}
+- {say: "Starte den Taschenrechner.", intent: open_app, app: rechner}
+- {say: "Mach mal Chrome auf.", intent: open_app, app: chrome}
+- {say: "Kannst du bitte die Einstellungen öffnen?", intent: open_app, app: einstellungen}
+- {say: "Öffne bitte mal den Explorer.", intent: open_app, app: explorer}
+- {say: "Schließe das Fenster.", intent: window}
+- {say: "Fenster nach links.", intent: window}
+- {say: "Maximiere das Fenster.", intent: window}
+- {say: "Schreibe Hallo, wie geht es dir?", intent: type_text, text: "hallo wie geht es dir"}
+- {say: "Schreib bitte Grüße aus München.", intent: type_text, text: "bitte grüße aus münchen"}
+- {say: "Schreibe ich komme später.", intent: type_text, text: "ich komme später"}
+- {say: "Rechne achtunddreißig minus neun.", intent: calculate, value: "29"}
+- {say: "Rechne einhundertdreiundzwanzig plus sieben.", intent: calculate, value: "130"}
+- {say: "Rechne zwölf mal zwölf.", intent: calculate, value: "144"}
+- {say: "Rechne hundertachtzig geteilt durch vier.", intent: calculate, value: "45"}
+- {say: "Rechne drei Komma fünf mal zwei.", intent: calculate, value: "7"}
+- {say: "Was ist fünfzehn Prozent von achtzig?", intent: calculate, value: "12"}
+- {say: "Wie viel ist siebenundsiebzig plus sechzehn?", intent: calculate, value: "93"}
+- {say: "Rechne sechzig minus sechzehn.", intent: calculate, value: "44"}
+- {say: "Rechne fuffzich plus zwoundzwanzich.", intent: calculate, value: "72", style: dialekt}
+- {say: "Rechne ma fümfunzwanzich mal vier.", intent: calculate, value: "100", style: dialekt}
+- {say: "Wat is dreißich minus elf?", intent: calculate, value: "19", style: dialekt}
+- {say: "Mach ma Chrome auf.", intent: open_app, app: chrome, style: dialekt}
+- {say: "Mach ma leiser.", intent: volume, style: dialekt}
+- {say: "Lautstärke dreißig Prozent.", intent: volume, num: 30}
+- {say: "Lautstärke auf fünfundsiebzig Prozent.", intent: volume, num: 75}
+- {say: "Lauter.", intent: volume}
+- {say: "Nächstes Lied.", intent: media}
+- {say: "Suche nach Pizza in Hamburg.", intent: web_search, text: "pizza in hamburg"}
+- {say: "Neuer Tab.", intent: browser}
+- {say: "Scroll nach unten.", intent: scroll}
+- {say: "Zeige Nummern.", intent: show_numbers}
+- {say: "Klick siebzehn.", intent: click, num: 17}
+- {say: "Klick auf hundertzwölf.", intent: click, num: 112}
+- {say: "Diktat starten.", intent: dictation}
+- {say: "Fahr den PC herunter.", intent: power}
+- {say: "Bestätigen.", intent: confirm}
+- {say: "Abbrechen.", intent: cancel}
+# Darf nichts auslösen
+- {say: "Ich glaube, morgen wird das Wetter besser.", intent: null}
+- {say: "Wir haben gestern über die Musik gesprochen.", intent: null}
