@@ -32,12 +32,15 @@ from .nlu.normalize import is_hallucination
 from .nlu.router import Router
 
 CORPUS = Path(__file__).with_name("speech_corpus.yaml")
-# (Stimme, Sprecher): verschiedene Menschen, MLS sind Freiwillige mit unterschiedlicher Aussprache
+# (Stimme, Sprechernummer, Name im Bericht). Die Mehrsprecher-Stimme de_DE-mls fehlt absichtlich:
+# Sie klingt so verwaschen, dass auch large-v3-turbo nur etwa 5 % versteht.
+_MOOD = "de_DE-thorsten_emotional-medium"
 VOICES = [
-    ("de_DE-thorsten-medium", None), ("de_DE-kerstin-low", None), ("de_DE-ramona-low", None),
-    ("de_DE-karlsson-low", None), ("de_DE-pavoque-low", None), ("de_DE-eva_k-x_low", None),
-    ("de_DE-mls-medium", 5), ("de_DE-mls-medium", 40), ("de_DE-mls-medium", 90),
-    ("de_DE-mls-medium", 150), ("de_DE-thorsten_emotional-medium", 1), ("de_DE-thorsten_emotional-medium", 7),
+    ("de_DE-thorsten-medium", None, "Mann 1"), ("de_DE-kerstin-low", None, "Frau 1"),
+    ("de_DE-karlsson-low", None, "Mann 2"), ("de_DE-ramona-low", None, "Frau 2"),
+    ("de_DE-pavoque-low", None, "Mann 3"), ("de_DE-eva_k-x_low", None, "Frau 3"),
+    (_MOOD, 1, "wütend"), (_MOOD, 3, "betrunken"), (_MOOD, 4, "neutral"), (_MOOD, 5, "schläfrig"),
+    (_MOOD, 6, "überrascht"), (_MOOD, 7, "geflüstert"),
 ]
 # (Name, Tempo, Tonhöhe, Rauschabstand in dB)
 STYLES = [
@@ -116,7 +119,7 @@ def synthetic(corpus: list[dict], clips: int, part: int = 1, parts: int = 1):
         if n % parts != part - 1:
             continue
         round_ = n // len(corpus)
-        name, speaker = VOICES[(n + round_ * 5) % len(VOICES)]
+        name, speaker, label = VOICES[(n + round_ * 5) % len(VOICES)]
         style, tempo, pitch, snr = STYLES[(n * 3 + round_) % len(STYLES)]
         if name not in loaded:
             speaker_name, quality = name.split("-")[1:]
@@ -124,11 +127,10 @@ def synthetic(corpus: list[dict], clips: int, part: int = 1, parts: int = 1):
             files = [hf_hub_download("rhasspy/piper-voices", f"{folder}/{name}.onnx{x}") for x in ("", ".json")]
             loaded[name] = PiperVoice.load(files[0], files[1])
         config = SynthesisConfig(speaker_id=speaker, length_scale=pitch / tempo)
-        chunks = list(loaded[name].synthesize(expected["say"], syn_config=config))
+        chunks = list(loaded[name].synthesize(expected.get("speak", expected["say"]), syn_config=config))
         audio = np.concatenate([c.audio_float_array for c in chunks])
         audio = resample(audio, chunks[0].sample_rate)
-        voice = name.split("-")[1] + (f"#{speaker}" if speaker is not None else "")
-        yield expected, voice, style, alter(audio, pitch, snr, style == "Musik", n)
+        yield expected, label, style, alter(audio, pitch, snr, style == "Musik", n)
 
 
 def microphone(corpus: list[dict], device):
@@ -157,7 +159,7 @@ def run(source, engine, judge: Judge, save_to: Path | None = None) -> list[dict]
                         "ms": round(ms), "problem": problem, "dialect": expected.get("style") == "dialekt",
                         "expected": expected["intent"]})
         mark = "ok    " if problem is None else "FEHLER"
-        print(f"{mark} {ms:5.0f} ms  {voice:22} {style:9} „{transcript}“" + (f"  → {problem}" if problem else ""),
+        print(f"{mark} {ms:5.0f} ms  {voice:10} {style:9} „{transcript}“" + (f"  → {problem}" if problem else ""),
               flush=True)
         if save_to:
             from .asr.whispercpp import to_wav

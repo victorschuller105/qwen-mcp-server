@@ -1,9 +1,10 @@
 # Testsätze für den Sprachtest. say = was gesprochen wird, dann das erwartete Ergebnis.
+# speak = lautgerechte Schreibweise, wo die Sprachausgabe englische Wörter falsch ausspricht.
 # Dialekt steht so da, wie er klingt, damit die Sprachausgabe ihn entsprechend ausspricht.
-- {say: "Öffne Chrome.", intent: open_app, app: chrome}
+- {say: "Öffne Chrome.", speak: "Öffne Krohm.", intent: open_app, app: chrome}
 - {say: "Öffne Rekordbox.", intent: open_app, app: rekordbox}
 - {say: "Starte den Taschenrechner.", intent: open_app, app: rechner}
-- {say: "Mach mal Chrome auf.", intent: open_app, app: chrome}
+- {say: "Mach mal Chrome auf.", speak: "Mach mal Krohm auf.", intent: open_app, app: chrome}
 - {say: "Kannst du bitte die Einstellungen öffnen?", intent: open_app, app: einstellungen}
 - {say: "Öffne bitte mal den Explorer.", intent: open_app, app: explorer}
 - {say: "Schließe das Fenster.", intent: window}
@@ -23,14 +24,14 @@
 - {say: "Rechne fuffzich plus zwoundzwanzich.", intent: calculate, value: "72", style: dialekt}
 - {say: "Rechne ma fümfunzwanzich mal vier.", intent: calculate, value: "100", style: dialekt}
 - {say: "Wat is dreißich minus elf?", intent: calculate, value: "19", style: dialekt}
-- {say: "Mach ma Chrome auf.", intent: open_app, app: chrome, style: dialekt}
+- {say: "Mach ma Chrome auf.", speak: "Mach ma Krohm auf.", intent: open_app, app: chrome, style: dialekt}
 - {say: "Mach ma leiser.", intent: volume, style: dialekt}
 - {say: "Lautstärke dreißig Prozent.", intent: volume, num: 30}
 - {say: "Lautstärke auf fünfundsiebzig Prozent.", intent: volume, num: 75}
 - {say: "Lauter.", intent: volume}
 - {say: "Nächstes Lied.", intent: media}
 - {say: "Suche nach Pizza in Hamburg.", intent: web_search, text: "pizza in hamburg"}
-- {say: "Neuer Tab.", intent: browser}
+- {say: "Neuer Tab.", speak: "Neuer Täb.", intent: browser}
 - {say: "Scroll nach unten.", intent: scroll}
 - {say: "Zeige Nummern.", intent: show_numbers}
 - {say: "Klick siebzehn.", intent: click, num: 17}

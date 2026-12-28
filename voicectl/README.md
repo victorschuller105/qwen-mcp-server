@@ -87,8 +87,8 @@ Der Bericht nennt jede falsch verstandene Zahl. `--speichern` merkt sich eindeut
 „dreizen“ für 13. Verwechselt die Erkennung zwei echte Zahlen (16 statt 60), wird das nur gemeldet. Dann hilft
 ein größeres Modell oder ein besseres Mikrofon.
 
-**Simulierte Stimmen** (für Entwickler, `pip install piper-tts`): zwölf Stimmen in sieben Sprechweisen,
-darunter schnell, langsam, Rauschen und Musik.
+**Simulierte Stimmen** (für Entwickler, `pip install piper-tts`): zwölf Stimmen, auch wütend, schläfrig,
+betrunken und geflüstert, jeweils schnell, langsam, höher, tiefer, mit Rauschen und mit Musik.
 
 ```powershell
 python -m voicectl.speechtest --synthetisch

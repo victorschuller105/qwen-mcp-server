@@ -9,7 +9,7 @@
 apps:
   chrome:
     name: Google Chrome
-    aliases: [chrome, google chrome, browser, krom]
+    aliases: [chrome, google chrome, browser, krom, chrom, crome]
     exe: chrome.exe
   rekordbox:
     aliases: [rekordbox, record box, rekord box, recordbox, rekobox]
@@ -97,7 +97,7 @@ commands:
     risk: 0
   - intent: calculate
     args: {only_if_expression: true}
-    patterns: ["was ist {expr}", "was sind {expr}", "wie viel ist {expr}", "wieviel ist {expr}", "was ergibt {expr}", "was macht {expr}", "wat is {expr}", "was is {expr}", "wie viel sind {expr}"]
+    patterns: ["was ist {expr}", "was sind {expr}", "wie viel ist {expr}", "wieviel ist {expr}", "was ergibt {expr}", "was macht {expr}", "wat is {expr}", "what is {expr}", "watt ist {expr}", "was is {expr}", "wie viel sind {expr}"]
     risk: 0
 
   # Lautstärke und Medien ---------------------------------------------------
@@ -140,7 +140,7 @@ commands:
     risk: 0
   - intent: browser
     args: {op: new_tab}
-    patterns: ["neuer tab", "neuen tab öffnen", "öffne neuen tab", "öffne einen neuen tab"]
+    patterns: ["neuer tab", "neuer tap", "neuen tab öffnen", "öffne neuen tab", "öffne einen neuen tab"]
     risk: 0
   - intent: browser
     args: {op: close_tab}
@@ -181,7 +181,7 @@ commands:
 
   # Klicken per Nummer ------------------------------------------------------
   - intent: show_numbers
-    patterns: ["zeige nummern", "zeig nummern", "nummern anzeigen", "nummern"]
+    patterns: ["zeige nummern", "zeig nummern", "nummern anzeigen", "zeige nummern an", "zeige nummer an", "nummern"]
     risk: 0
   - intent: show_grid
     patterns: ["zeige raster", "zeig raster", "raster anzeigen", "raster"]
@@ -190,7 +190,7 @@ commands:
     patterns: ["nummern ausblenden", "raster ausblenden", "nummern weg", "raster weg"]
     risk: 0
   - intent: click
-    patterns: ["klick {num}", "klicke {num}", "klick auf {num}", "klicke auf {num}", "klicke auf die {num}"]
+    patterns: ["klick {num}", "klicke {num}", "klick auf {num}", "klicke auf {num}", "klicke auf die {num}", "kick {num}"]
     risk: 0
   - intent: click
     patterns: ["klick", "klicken"]
