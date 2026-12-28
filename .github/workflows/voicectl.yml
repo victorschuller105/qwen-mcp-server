@@ -77,6 +77,18 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc packaging/installer.iss
           if ($LASTEXITCODE) { exit 1 }
+      - name: Mit Microsoft Defender prüfen
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          $bad = $false
+          foreach ($path in "$PWD\dist\voicectl-setup.exe", "$PWD\dist\voicectl") {
+            & $mp -Scan -ScanType 3 -File $path -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { $bad = $true }
+          }
+          if ($bad) { Write-Error "Defender meldet einen Fund oder konnte nicht prüfen"; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: voicectl-setup
