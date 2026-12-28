@@ -107,14 +107,14 @@ class ClickOverlay:
                 # Klick könnte doppelt auslösen, deshalb hier aufhören.
                 log.warning("Invoke meldet einen Fehler", exc_info=True)
                 return "Ausgelöst, das Programm hat aber keine Rückmeldung gegeben"
-            self.desktop.click(*element.center)
+            self.desktop.click(*element.center, window.handle)
             return element.name[:60] or None
 
         left, top, right, bottom = self.region if number is None else cell(self.region, number)
         x, y = (left + right) // 2, (top + bottom) // 2
         self._judge(self.uia.name_at(x, y), confirmed)
         self.hide()
-        self.desktop.click(x, y)
+        self.desktop.click(x, y, window.handle)
         return None
 
     @staticmethod

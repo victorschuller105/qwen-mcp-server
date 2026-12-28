@@ -1,4 +1,6 @@
 """Start: voicectl            Tray-App
+        voicectl --umschalten        starten oder, wenn es läuft, beenden (Desktop-Symbol)
+        voicectl --desktop-symbol    dieses Symbol anlegen
         voicectl --text "…"  Befehl nur auswerten, nichts ausführen
         voicectl --check     Installation prüfen (Bericht als JSON)
         voicectl --sprachtest         Testsätze einsprechen, siehe speechtest.py
@@ -98,6 +100,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="voicectl", description="Windows-PC per Sprache steuern")
     parser.add_argument("--text", help="Befehl als Text auswerten, ohne ihn auszuführen")
     parser.add_argument("--check", metavar="DATEI", nargs="?", const="-", help="Installation prüfen")
+    parser.add_argument("--umschalten", action="store_true", help="starten oder beenden")
+    parser.add_argument("--desktop-symbol", action="store_true", help="Symbol auf dem Desktop anlegen")
     args = parser.parse_args()
 
     if args.text is not None:
@@ -107,7 +111,7 @@ def main() -> int:
         print("Die App läuft nur unter Windows. Zum Ausprobieren: --text \"rechne 38-9\"", file=sys.stderr)
         return 2
 
-    from .desktop.win32 import acquire_single_instance, enable_dpi_awareness
+    from .desktop.win32 import acquire_single_instance, enable_dpi_awareness, request_quit
 
     enable_dpi_awareness()
     if args.check:
@@ -120,6 +124,14 @@ def main() -> int:
         text = json.dumps(report, ensure_ascii=False, indent=2)
         print(text) if args.check == "-" else Path(args.check).write_text(text, encoding="utf-8")
         return 0 if report["ok"] else 1
+
+    if args.desktop_symbol:
+        from .shortcut import create
+
+        print(create())
+        return 0
+    if args.umschalten and request_quit():
+        return 0
 
     mutex = acquire_single_instance()
     if mutex is None:

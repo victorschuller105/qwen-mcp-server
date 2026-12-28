@@ -235,7 +235,12 @@ commands:
     patterns: ["abbrechen", "abbruch", "nein", "stopp"]
     risk: 0
   - intent: help
-    patterns: ["hilfe", "was kannst du", "zeige befehle", "welche befehle gibt es"]
+    args: {visible: true}
+    patterns: ["hilfe", "was kannst du", "zeige befehle", "befehle anzeigen", "welche befehle gibt es"]
+    risk: 0
+  - intent: help
+    args: {visible: false}
+    patterns: ["befehle ausblenden", "hilfe ausblenden", "hilfe aus", "befehle weg"]
     risk: 0
 
   # Allgemeine Schließen-Regel, damit „schließe Fenster/Tab“ vorher greift.

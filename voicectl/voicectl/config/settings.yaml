@@ -31,6 +31,10 @@ matching:
 output:
   overlay: true
   overlay_seconds: 3.5
+  status_dot: true         # kleiner Punkt in der Ecke: grün = an, rot = hört zu, grau = pausiert
+  dot_corner: top-right    # oder top-left
+  widget: true             # Fenster mit der Befehlsliste
+  widget_on_top: true      # false = andere Fenster dürfen es verdecken
   tts: false               # Ergebnisse vorlesen (Windows-Stimme)
   calc_clipboard: true     # Rechenergebnis in die Zwischenablage
 

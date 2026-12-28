@@ -9,7 +9,7 @@ import queue
 import threading
 import time
 
-from . import autostart
+from . import autostart, shortcut
 from .actions.apps import AppIndex
 from .asr import create_engine
 from .audio.capture import Recorder
@@ -17,10 +17,11 @@ from .audio.vad import RATE, Endpointer, trim
 from .config import cache_dir, ensure_user_file, load_commands, load_settings
 from .controller import Controller
 from .desktop import ActionError, init_com
-from .desktop.win32 import Win32Desktop
+from .desktop.win32 import Win32Desktop, create_quit_event, wait_for_quit
 from .ui.hotkey import Hotkey
 from .ui.overlay import Overlay
 from .ui.tray import Tray
+from .ui.widget import StatusDot, Widget
 
 log = logging.getLogger(__name__)
 LOG_FILE = "voicectl.log"
@@ -52,6 +53,16 @@ class VoiceApp:
         output = self.settings["output"]
         self.overlay = Overlay(output["overlay"], output["overlay_seconds"])
         self.overlay.status = self._status
+        self.overlay.show_widget = lambda visible: self.overlay.call(self.widget.show, visible)
+        self.dot = StatusDot(self.overlay, output["dot_corner"]) if output["status_dot"] else None
+        self.widget = Widget(
+            self.overlay, self.settings["hotkey"], cache_dir() / "widget.json", output["widget_on_top"]
+        )
+        if not output["widget"]:
+            self.widget.window.withdraw()
+            self.widget.state["visible"] = False
+        self.quit_event = create_quit_event()
+        self.started = time.monotonic()
         self.desktop = Win32Desktop()
         self.apps = AppIndex(
             self.commands["apps"], self.commands["learned"], cache_dir() / "apps.json",
@@ -92,10 +103,35 @@ class VoiceApp:
     def open_log(self) -> None:
         os.startfile(cache_dir() / LOG_FILE)
 
+    def toggle_widget(self) -> None:
+        self.overlay.show_widget(not self.widget.visible)
+
+    def widget_visible(self) -> bool:
+        return self.widget.visible
+
+    def create_shortcut(self) -> None:
+        try:
+            self.overlay.toast(f"Auf dem Desktop liegt jetzt „{shortcut.create().stem}“", "ok")
+        except ActionError as e:
+            self.overlay.toast(str(e), "error")
+
     def quit(self) -> None:
-        self.overlay.call(self.overlay.root.quit)
+        def goodbye():
+            self.overlay.root.after(1200, self.overlay.root.quit)
+
+        self.overlay.toast("Sprachsteuerung ist aus", "info", 5)
+        self.overlay.call(goodbye)
+
+    def _watch_desktop_icon(self) -> None:
+        while True:
+            wait_for_quit(self.quit_event)
+            # Ungeduldiges Doppel-Doppelklicken beim Start soll nicht gleich wieder ausschalten
+            if time.monotonic() - self.started > 4:
+                self.quit()
+                return
 
     def _history(self, transcript: str, action: str) -> None:
+        self.overlay.call(self.widget.set_last, transcript)
         self.history_log.info("„%s“ → %s", transcript, action)
 
     def _status(self, state: str) -> None:
@@ -103,6 +139,9 @@ class VoiceApp:
             state = "off" if not self.enabled or self.engine is None else (
                 "dictation" if self.controller.dictation else "ready")
         self.tray.set_state(state)
+        self.overlay.call(self.widget.set_state, state)
+        if self.dot:
+            self.overlay.call(self.dot.set_state, state)
 
     # Hauptthread ----------------------------------------------------------------------
 
@@ -110,6 +149,7 @@ class VoiceApp:
         self.tray.start()
         self.hotkey.start()
         self.worker.start()
+        threading.Thread(target=self._watch_desktop_icon, name="desktop-icon", daemon=True).start()
         try:
             self.overlay.root.mainloop()
         finally:

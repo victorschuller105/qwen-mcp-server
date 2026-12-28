@@ -31,6 +31,18 @@ Der fertige Installer enthält keine CUDA-Bibliotheken und rechnet auf dem Proze
 
 ## Bedienen
 
+**Ein- und ausschalten:** Doppelklick auf **Sprachsteuerung** auf dem Desktop. Noch ein Doppelklick schaltet
+wieder aus. Beim Quellcode legt `python -m voicectl --desktop-symbol` das Symbol an.
+
+**Punkt oben rechts:** grün = an, rot = hört zu, gelb = arbeitet, grau = pausiert oder lädt noch. Kein Punkt =
+aus. Für oben links in der `settings.yaml` unter `output` eintragen: `dot_corner: top-left`.
+
+**Befehls-Widget:** Zeigt alle Befehle mit Beispielen und den zuletzt verstandenen Satz. Mit der Maus
+verschieben, mit „–“ einklappen, mit „✕“ schließen. „Hilfe“ holt es zurück, ebenso das Tray-Menü.
+
+Fast jeder Befehl folgt demselben Muster: **Tätigkeit + Was**, zum Beispiel „öffne“ + „Chrome“. Höflichkeiten
+wie „bitte“ oder „kannst du mal“ stören nicht.
+
 **Rechte Strg-Taste gedrückt halten**, sprechen, loslassen. Das Symbol neben der Uhr zeigt den Zustand:
 grau = aus, blau = bereit, rot = hört zu, gelb = arbeitet, grün = Diktat bereit.
 

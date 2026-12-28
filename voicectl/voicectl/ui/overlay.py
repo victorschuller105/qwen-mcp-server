@@ -19,7 +19,7 @@ class Overlay:
         self._queue: queue.Queue = queue.Queue()
         self.root = tk.Tk()
         self.root.withdraw()
-        self._toast = self._window(alpha=0.94)
+        self._toast = self.new_window(alpha=0.94)
         frame = tk.Frame(self._toast, bg="#202124")
         frame.pack()
         self._bar = tk.Frame(frame, width=5, bg=_COLORS["info"])
@@ -27,17 +27,19 @@ class Overlay:
         self._label = tk.Label(frame, bg="#202124", fg="#f1f3f4", font=("Segoe UI", 14), justify="left",
                                padx=18, pady=12, wraplength=640)
         self._label.pack(side="left")
-        self._marks = self._window(transparent=True)
+        self._marks = self.new_window(transparent=True)
         self._canvas = tk.Canvas(self._marks, bg=_KEY, highlightthickness=0)
         self._canvas.pack(fill="both", expand=True)
         self._timers: dict[str, str] = {}
         self.root.after(20, self._pump)
 
-    def _window(self, alpha: float = 1.0, transparent: bool = False) -> tk.Toplevel:
+    def new_window(self, alpha: float = 1.0, transparent: bool = False, click_through: bool = True,
+                   on_top: bool = True) -> tk.Toplevel:
+        """Rahmenloses Fenster, das nie den Fokus nimmt."""
         top = tk.Toplevel(self.root)
         top.withdraw()
         top.overrideredirect(True)
-        top.attributes("-topmost", True)
+        top.attributes("-topmost", on_top)
         if sys.platform == "win32":
             top.attributes("-alpha", alpha)
             if transparent:
@@ -51,8 +53,10 @@ class Overlay:
             user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
             hwnd = user32.GetAncestor(top.winfo_id(), 2)
             style = user32.GetWindowLongPtrW(hwnd, -20)
-            # NOACTIVATE | TOOLWINDOW | LAYERED | TRANSPARENT: kein Fokus, Klicks gehen durch
-            user32.SetWindowLongPtrW(hwnd, -20, style | 0x08000000 | 0x80 | 0x80000 | 0x20)
+            style |= 0x08000000 | 0x80  # NOACTIVATE | TOOLWINDOW: kein Fokus, kein Alt+Tab
+            if click_through:
+                style |= 0x80000 | 0x20  # LAYERED | TRANSPARENT
+            user32.SetWindowLongPtrW(hwnd, -20, style)
         return top
 
     # Aus beliebigen Threads ------------------------------------------------------

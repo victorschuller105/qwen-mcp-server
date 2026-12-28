@@ -8,17 +8,22 @@ TITLES = {"off": "aus", "ready": "bereit", "dictation": "Diktat bereit", "listen
           "working": "arbeitet"}
 
 
-def image(state: str):
+def image(state: str, size: int = 64):
     from PIL import Image, ImageDraw
 
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    k = size / 64
+
+    def at(*values):
+        return tuple(v * k for v in values)
+
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.ellipse((2, 2, 62, 62), fill=COLORS[state])
+    draw.ellipse(at(2, 2, 62, 62), fill=COLORS[state])
     # Mikrofon
-    draw.rounded_rectangle((25, 13, 39, 37), 7, fill="white")
-    draw.arc((18, 22, 46, 44), 0, 180, fill="white", width=4)
-    draw.line((32, 44, 32, 51), fill="white", width=4)
-    draw.line((24, 52, 40, 52), fill="white", width=4)
+    draw.rounded_rectangle(at(25, 13, 39, 37), 7 * k, fill="white")
+    draw.arc(at(18, 22, 46, 44), 0, 180, fill="white", width=round(4 * k))
+    draw.line(at(32, 44, 32, 51), fill="white", width=round(4 * k))
+    draw.line(at(24, 52, 40, 52), fill="white", width=round(4 * k))
     return img
 
 
@@ -31,11 +36,13 @@ class Tray:
         self.icon = pystray.Icon("voicectl", image("off"), "voicectl startet …", Menu(
             Item("Zuhören", lambda: app.toggle_enabled(), checked=lambda _: app.enabled, default=True),
             Item("Diktat", lambda: app.toggle_dictation(), checked=lambda _: app.controller.dictation),
+            Item("Befehle anzeigen", lambda: app.toggle_widget(), checked=lambda _: app.widget_visible()),
             Menu.SEPARATOR,
             Item("Einstellungen öffnen", lambda: app.open_file("settings.yaml")),
             Item("Befehle und Apps öffnen", lambda: app.open_file("commands.yaml")),
             Item("Protokoll öffnen", lambda: app.open_log()),
             Item("Apps neu laden", lambda: app.post("text", "Apps neu laden")),
+            Item("Desktop-Symbol anlegen", lambda: app.create_shortcut()),
             Item("Mit Windows starten", lambda: app.toggle_autostart(), checked=lambda _: app.autostart()),
             Menu.SEPARATOR,
             Item("Beenden", lambda: app.quit()),

@@ -66,6 +66,8 @@ _GetWindowRect = _proto(user32, "GetWindowRect", w.BOOL, w.HWND, ctypes.POINTER(
 _ShowWindowAsync = _proto(user32, "ShowWindowAsync", w.BOOL, w.HWND, ctypes.c_int)
 _PostMessageW = _proto(user32, "PostMessageW", w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 _GetAsyncKeyState = _proto(user32, "GetAsyncKeyState", ctypes.c_short, ctypes.c_int)
+_GetAncestor = _proto(user32, "GetAncestor", w.HWND, w.HWND, w.UINT)
+_WindowFromPoint = _proto(user32, "WindowFromPoint", w.HWND, w.POINT)
 _SetCursorPos = _proto(user32, "SetCursorPos", w.BOOL, ctypes.c_int, ctypes.c_int)
 _OpenClipboard = _proto(user32, "OpenClipboard", w.BOOL, w.HWND)
 _CloseClipboard = _proto(user32, "CloseClipboard", w.BOOL)
@@ -85,6 +87,10 @@ _GlobalAlloc = _proto(kernel32, "GlobalAlloc", w.HGLOBAL, w.UINT, ctypes.c_size_
 _GlobalFree = _proto(kernel32, "GlobalFree", w.HGLOBAL, w.HGLOBAL)
 _GlobalLock = _proto(kernel32, "GlobalLock", w.LPVOID, w.HGLOBAL)
 _GlobalUnlock = _proto(kernel32, "GlobalUnlock", w.BOOL, w.HGLOBAL)
+_CreateEventW = _proto(kernel32, "CreateEventW", w.HANDLE, w.LPVOID, w.BOOL, w.BOOL, w.LPCWSTR)
+_OpenEventW = _proto(kernel32, "OpenEventW", w.HANDLE, w.DWORD, w.BOOL, w.LPCWSTR)
+_SetEvent = _proto(kernel32, "SetEvent", w.BOOL, w.HANDLE)
+_WaitForSingleObject = _proto(kernel32, "WaitForSingleObject", w.DWORD, w.HANDLE, w.DWORD)
 _CreateMutexW = _proto(kernel32, "CreateMutexW", w.HANDLE, w.LPVOID, w.BOOL, w.LPCWSTR)
 _OpenProcessToken = _proto(advapi32, "OpenProcessToken", w.BOOL, w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE))
 _GetTokenInformation = _proto(advapi32, "GetTokenInformation", w.BOOL, w.HANDLE, ctypes.c_int,
@@ -135,6 +141,28 @@ def acquire_single_instance():
         _CloseHandle(handle)
         return None
     return handle
+
+
+_QUIT_EVENT = "Local\\voicectl-quit"
+
+
+def create_quit_event():
+    return _CreateEventW(None, False, False, _QUIT_EVENT)
+
+
+def wait_for_quit(event) -> None:
+    """Blockiert, bis das Desktop-Symbol erneut angeklickt wurde."""
+    _WaitForSingleObject(event, 0xFFFFFFFF)
+
+
+def request_quit() -> bool:
+    """Laufendes voicectl beenden. False, wenn keins läuft."""
+    event = _OpenEventW(0x2, False, _QUIT_EVENT)  # EVENT_MODIFY_STATE
+    if not event:
+        return False
+    _SetEvent(event)
+    _CloseHandle(event)
+    return True
 
 
 def _is_elevated(process: int) -> bool:
@@ -305,7 +333,15 @@ class Win32Desktop:
         left, top, right, bottom = self.rect(handle)
         _SetCursorPos((left + right) // 2, (top + bottom) // 2)
 
-    def click(self, x: int, y: int) -> None:
+    def click(self, x: int, y: int, handle: int) -> None:
+        """Klickt nur, wenn an dieser Stelle wirklich das gemeinte Programm liegt."""
+        at_point = _WindowFromPoint(w.POINT(x, y))
+        target, hit = w.DWORD(), w.DWORD()
+        _GetThreadProcessId(handle, ctypes.byref(target))
+        _GetThreadProcessId(at_point, ctypes.byref(hit))
+        # Gleicher Prozess: auch Menüs. Gleiches Hauptfenster: Store-Apps, deren Inhalt ein anderer Prozess zeichnet
+        if target.value != hit.value and _GetAncestor(at_point, 2) != handle:
+            raise ActionError("Ein anderes Fenster verdeckt diese Stelle, zum Beispiel die Befehlsliste")
         if not _SetCursorPos(x, y):
             raise ActionError("Die Maus lässt sich nicht bewegen")
         time.sleep(0.03)

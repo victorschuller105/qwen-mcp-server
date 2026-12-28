@@ -47,7 +47,7 @@ jobs:
       - name: Tray-App starten, mit echtem Modell, und Stabilität prüfen
         shell: pwsh
         run: |
-          $p = Start-Process dist/voicectl/voicectl.exe -PassThru
+          $p = Start-Process dist/voicectl/voicectl.exe -ArgumentList "--umschalten" -PassThru
           $log = "$env:LOCALAPPDATA/voicectl/voicectl.log"
           foreach ($i in 1..120) {
             Start-Sleep 2
@@ -56,9 +56,20 @@ jobs:
           Start-Sleep 10
           Get-Content $log -Encoding utf8
           if ($p.HasExited) { Write-Error "Programm hat sich beendet"; exit 1 }
-          Stop-Process -Id $p.Id
+          # Bildschirmfoto mit Punkt und Befehls-Widget
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.SystemInformation]::VirtualScreen
+          $img = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+          $img.Save("$PWD/bildschirm.png")
+          # Zweiter Klick auf das Desktop-Symbol schaltet aus
+          Start-Process dist/voicectl/voicectl.exe -ArgumentList '--umschalten' -Wait
+          if (-not $p.WaitForExit(15000)) { Write-Error "Ausschalten klappt nicht"; Stop-Process -Id $p.Id; exit 1 }
           if (-not (Select-String -Path $log -Pattern 'Bereit:' -Quiet)) { exit 1 }
           if (Select-String -Path $log -Pattern 'ERROR' -Quiet) { exit 1 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: bildschirm, path: voicectl/bildschirm.png}
       - name: Installer bauen
         shell: pwsh
         run: |
@@ -92,7 +103,7 @@ jobs:
           key: hf-${{ matrix.model }}-v1
       - name: Sprachtest
         run: >
-          python -m voicectl.speechtest --synthetisch --modell ${{ matrix.model }}
+          python -m voicectl.speechtest --synthetisch --mindestens 60 --modell ${{ matrix.model }}
           --anzahl 246 --teil ${{ matrix.part }}/4 --bericht bericht.md
       - name: Zahlen 1 bis 180
         if: matrix.part == 1

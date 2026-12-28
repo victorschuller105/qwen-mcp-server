@@ -28,6 +28,7 @@ Source: "..\dist\voicectl\*"; DestDir: "{app}"; Flags: recursesubdirs ignorevers
 
 [Icons]
 Name: "{autoprograms}\voicectl"; Filename: "{app}\voicectl.exe"
+Name: "{autodesktop}\Sprachsteuerung"; Filename: "{app}\voicectl.exe"; Parameters: "--umschalten"; Comment: "Ein- und ausschalten"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "voicectl"; ValueData: """{app}\voicectl.exe"""; Tasks: autostart; Flags: uninsdeletevalue

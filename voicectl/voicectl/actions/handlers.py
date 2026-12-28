@@ -312,5 +312,4 @@ def cancel(ctl, slots, window, confirmed):
 
 @handler("help")
 def show_help(ctl, slots, window, confirmed):
-    return ("Zum Beispiel: öffne Chrome · schreibe Hallo · rechne 38 minus 9 · lauter · "
-            "Fenster links · neuer Tab · zeige Nummern · Diktat starten")
+    ctl.ui.show_widget(slots["visible"])

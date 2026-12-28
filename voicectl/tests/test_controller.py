@@ -247,7 +247,7 @@ def test_grid_fallback_and_refinement(ctl):
     ctl.handle("Feld fünf")
     assert ctl.overlay.region == (300, 200, 600, 400)
     ctl.handle("klick neun")
-    assert ctl.desktop.log == [("click", 550, 366)]
+    assert ctl.desktop.log == [("click", 550, 366, 1)]
 
 
 def test_grid_click_reads_label(ctl):

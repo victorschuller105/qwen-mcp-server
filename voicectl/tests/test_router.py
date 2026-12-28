@@ -101,6 +101,16 @@ def test_similar_phrases(router, heard, intent):
     assert (match.intent if match else None) == intent
 
 
+def test_widget_examples_work(router):
+    """Alles, was im Befehls-Widget steht, muss auch funktionieren."""
+    from voicectl.cheatsheet import CHEATSHEET
+
+    for _, _, examples in CHEATSHEET:
+        for text in examples:
+            match = router.route(text)
+            assert match and match.score == 100, text
+
+
 def test_corrections_only_touch_numbers():
     router = Router(load_commands()["commands"], {"dreizen": "13"})
     assert router.route("klick dreizen").slots["num"] == 13

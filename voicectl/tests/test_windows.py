@@ -11,7 +11,7 @@ if sys.platform != "win32":
 
 from voicectl import autostart
 from voicectl.actions.apps import App, build_index, find_window, scan_system
-from voicectl.desktop import ActionError, init_com, uia
+from voicectl.desktop import ActionError, init_com, uia, win32
 from voicectl.desktop.win32 import Win32Desktop, enable_dpi_awareness
 
 FORM = r"""
@@ -107,7 +107,7 @@ def test_uia_numbers_and_invoke(desktop, form):
 
 def test_mouse_click(desktop, form):
     elements = uia.clickable_elements(form.handle, desktop.rect(form.handle))
-    desktop.click(*next(e for e in elements if e.name == "Drück mich").center)
+    desktop.click(*next(e for e in elements if e.name == "Drück mich").center, form.handle)
     wait_for(lambda: desktop.foreground().title == "geklickt", 5)
 
 
@@ -127,7 +127,7 @@ def test_overlay_never_takes_focus(desktop, form):
         assert desktop.foreground().handle == form.handle
         # Klicks gehen durch das Raster hindurch
         elements = uia.clickable_elements(form.handle, desktop.rect(form.handle))
-        desktop.click(*next(e for e in elements if e.name == "Drück mich").center)
+        desktop.click(*next(e for e in elements if e.name == "Drück mich").center, form.handle)
         wait_for(lambda: overlay.root.update() or desktop.foreground().title == "geklickt", 5)
     finally:
         overlay.root.destroy()
@@ -183,3 +183,53 @@ def test_hook_sees_and_ignores_injected_keys(desktop):
         assert seen == [(0x1B, True, True), (0x1B, False, True)] and events == []
     finally:
         hotkey.stop()
+
+
+def test_click_refuses_covered_spot(desktop, form):
+    """Liegt etwas anderes darüber, darf der Klick nicht dort landen."""
+    from voicectl.ui.overlay import Overlay
+
+    overlay = Overlay()
+    try:
+        cover = overlay.new_window(click_through=False)
+        left, top, right, bottom = desktop.rect(form.handle)
+        cover.geometry(f"{right - left}x{bottom - top}+{left}+{top}")
+        cover.deiconify()
+        overlay.root.update()
+        with pytest.raises(ActionError):
+            desktop.click((left + right) // 2, (top + bottom) // 2, form.handle)
+    finally:
+        overlay.root.destroy()
+
+
+def test_widget_and_dot_keep_focus(desktop, form, tmp_path):
+    from voicectl.ui.overlay import Overlay
+    from voicectl.ui.widget import StatusDot, Widget
+
+    overlay = Overlay()
+    try:
+        dot = StatusDot(overlay, "top-right")
+        widget = Widget(overlay, "right ctrl", tmp_path / "w.json")
+        dot.set_state("ready")
+        overlay.root.update()
+        assert dot.window.winfo_viewable() and widget.window.winfo_viewable()
+        # Einklappen per echtem Mausklick
+        height = widget.window.winfo_height()
+        x = widget.fold.winfo_rootx() + widget.fold.winfo_width() // 2
+        y = widget.fold.winfo_rooty() + widget.fold.winfo_height() // 2
+        win32._SetCursorPos(x, y)
+        win32._send([win32._mouse(0x2), win32._mouse(0x4)])
+        wait_for(lambda: overlay.root.update() or widget.window.winfo_height() < height, 5)
+        assert desktop.foreground().handle == form.handle
+    finally:
+        overlay.root.destroy()
+
+
+def test_desktop_shortcut():
+    from voicectl import shortcut
+
+    path = shortcut.create()
+    try:
+        assert path.name == "Sprachsteuerung.lnk" and path.exists()
+    finally:
+        path.unlink(missing_ok=True)
