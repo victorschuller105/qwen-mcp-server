@@ -58,11 +58,11 @@ def form(desktop, tmp_path):
         process.kill()
 
 
-def content(desktop):
-    desktop.press("ctrl", "a")
-    desktop.press("ctrl", "c")
-    time.sleep(0.3)
-    return desktop.get_clipboard()
+def content(desktop, form):
+    """Feldinhalt direkt lesen. Strg+A gibt es in mehrzeiligen WinForms-Feldern nicht."""
+    elements = uia.clickable_elements(form.handle, desktop.rect(form.handle))
+    field = next(e for e in elements if e.name == "Textfeld")
+    return field.raw.GetCurrentPropertyValue(30045).replace("\r\n", "\n")  # UIA_ValueValuePropertyId
 
 
 def test_describe_foreground(desktop, form):
@@ -74,21 +74,21 @@ def test_typing_umlauts_and_newline(desktop, form):
     text = "Grüße aus Köln, Straße 5 € – ÄÖÜß „Zitat“ 😀\nzweite Zeile @{}[]\\~|"
     desktop.type_text(text, form.handle, ("enter",))
     time.sleep(0.5)
-    assert content(desktop).replace("\r\n", "\n") == text
+    assert content(desktop, form) == text
 
 
 def test_long_text_is_complete(desktop, form):
     text = "Wörter über Wörter " * 60
     desktop.type_text(text, form.handle)
     time.sleep(1)
-    assert content(desktop) == text
+    assert content(desktop, form) == text
 
 
 def test_paste_restores_clipboard(desktop, form):
     desktop.set_clipboard("vorher")
     assert desktop.paste_text("eingefügt äöü", form.handle)
     assert desktop.get_clipboard() == "vorher"
-    assert content(desktop) == "eingefügt äöü"
+    assert content(desktop, form) == "eingefügt äöü"
 
 
 def test_typing_stops_in_wrong_window(desktop, form):
