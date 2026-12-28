@@ -96,6 +96,49 @@ jobs:
           retention-days: 30
 
   # Simulierte Stimmen durch die echte Spracherkennung
+  # Der Weg aus der README ohne eigene .exe: offizielles Python, venv, Desktop-Symbol
+  install-python:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Installieren
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ziel = "$env:LOCALAPPDATA\Programs\Sprachsteuerung"
+          python -m venv $ziel
+          & "$ziel\Scripts\python.exe" -m pip install "https://github.com/${{ github.repository }}/archive/${{ github.event.pull_request.head.sha || github.sha }}.zip#subdirectory=voicectl"
+          & "$ziel\Scripts\python.exe" -m voicectl --desktop-symbol
+      - name: Mit dem Desktop-Symbol ein- und ausschalten
+        shell: pwsh
+        run: |
+          $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sprachsteuerung.lnk'
+          $log = Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA -Recurse -Filter voicectl.log -ErrorAction Ignore
+          if ($log) { throw "Protokoll gibt es schon vor dem Start" }
+          function Running { @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'").Count }
+          Invoke-Item $link
+          $ready = $false
+          foreach ($i in 1..60) {
+            Start-Sleep 5
+            $log = Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA -Recurse -Filter voicectl.log -ErrorAction Ignore | Select-Object -First 1
+            if ($log -and (Select-String -Path $log.FullName -Pattern 'Bereit:' -Quiet)) { $ready = $true; break }
+          }
+          if ($log) { Get-Content $log.FullName }
+          if (-not $ready -or (Running) -eq 0) { throw "Startet nicht über das Desktop-Symbol" }
+          Invoke-Item $link
+          foreach ($i in 1..20) { Start-Sleep 1; if ((Running) -eq 0) { break } }
+          if ((Running) -ne 0) { throw "Ausschalten klappt nicht" }
+          Write-Output "Ein- und Ausschalten klappt"
+      - name: Mit Microsoft Defender prüfen
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate
+          & $mp -Scan -ScanType 3 -File "$env:LOCALAPPDATA\Programs\Sprachsteuerung" -DisableRemediation
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
   speech:
     runs-on: ubuntu-latest
     timeout-minutes: 45

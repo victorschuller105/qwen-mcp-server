@@ -9,6 +9,21 @@ und ohne dauerhaft offenes Mikrofon.
 herunterladen und starten. Adminrechte sind nicht nötig. Der Installer ist nicht signiert, deshalb warnt
 Windows SmartScreen beim ersten Start.
 
+Manche Virenscanner stufen den unsignierten Installer allein wegen seiner Bauart als verdächtig ein (bei Defender
+Namen mit der Endung `!ml`). Dann die Meldung **nicht** übergehen, sondern den nächsten Weg nehmen.
+
+**Mit dem offiziellen Python, ohne eigene .exe:** In einer normalen PowerShell, nicht als Administrator:
+
+```powershell
+winget install --exact --id Python.Python.3.12 --source winget --scope user
+$ziel = "$env:LOCALAPPDATA\Programs\Sprachsteuerung"
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv $ziel
+& "$ziel\Scripts\python.exe" -m pip install "https://github.com/victorschuller105/qwen-mcp-server/archive/HEAD.zip#subdirectory=voicectl"
+& "$ziel\Scripts\python.exe" -m voicectl --desktop-symbol
+```
+
+Danach liegt **Sprachsteuerung** auf dem Desktop. Zum Entfernen das Symbol und den Ordner `$ziel` löschen.
+
 **Aus dem Quellcode** (Python 3.12, im Ordner `voicectl`):
 
 ```powershell
