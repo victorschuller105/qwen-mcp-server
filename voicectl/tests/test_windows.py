@@ -11,7 +11,7 @@ if sys.platform != "win32":
 
 from voicectl import autostart
 from voicectl.actions.apps import App, build_index, find_window, scan_system
-from voicectl.desktop import ActionError, uia
+from voicectl.desktop import ActionError, init_com, uia
 from voicectl.desktop.win32 import Win32Desktop, enable_dpi_awareness
 
 FORM = r"""
@@ -28,10 +28,8 @@ $f.Controls.Add($t); $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $t.Focus
 
 @pytest.fixture(scope="module")
 def desktop():
-    import comtypes
-
+    init_com()
     enable_dpi_awareness()
-    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
     return Win32Desktop()
 
 

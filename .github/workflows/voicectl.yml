@@ -83,9 +83,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {model: small, clips: 246, minimum: 0}
-          - {model: large-v3-turbo, clips: 246, minimum: 0}
+        model: [small, large-v3-turbo]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -98,19 +97,20 @@ jobs:
       - name: Sprachtest
         run: >
           python -m voicectl.speechtest --synthetisch --modell ${{ matrix.model }}
-          --anzahl ${{ matrix.clips }} --mindestens ${{ matrix.minimum }} --bericht bericht.md
+          --anzahl 246 --teil ${{ matrix.part }}/4 --bericht bericht.md
       - name: Zahlen 1 bis 180
+        if: matrix.part == 1
         run: |
           python tests/make_numbers.py zahlen.wav
           python -m voicectl --kalibrieren zahlen.wav --von 1 --bis 180 --modell ${{ matrix.model }} | tee zahlen.txt
       - if: always()
         run: |
           cat bericht.md >> "$GITHUB_STEP_SUMMARY"
-          { echo; echo '```'; cat zahlen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ ! -f zahlen.txt ] || { echo; echo '```'; cat zahlen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sprachtest-${{ matrix.model }}
+          name: sprachtest-${{ matrix.model }}-${{ matrix.part }}
           path: |
             voicectl/bericht.*
             voicectl/zahlen.txt

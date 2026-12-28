@@ -37,7 +37,6 @@ def explain(text: str) -> dict:
 
 def check() -> dict:
     """Alles laden, was die App braucht, ohne Mikrofon und Modell-Download."""
-    import comtypes
     import ctranslate2
     import faster_whisper
     import numpy as np
@@ -52,7 +51,6 @@ def check() -> dict:
     from .ui.overlay import Overlay
     from .ui.tray import image
 
-    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
     settings, commands = load_settings(), load_commands()
     apps = AppIndex(commands["apps"], {}, Path(os.environ["TEMP"]) / "voicectl-check-apps.json")
     overlay = Overlay()

@@ -16,7 +16,7 @@ from .audio.capture import Recorder
 from .audio.vad import RATE, Endpointer, trim
 from .config import cache_dir, ensure_user_file, load_commands, load_settings
 from .controller import Controller
-from .desktop import ActionError
+from .desktop import ActionError, init_com
 from .desktop.win32 import Win32Desktop
 from .ui.hotkey import Hotkey
 from .ui.overlay import Overlay
@@ -120,10 +120,8 @@ class VoiceApp:
     # Worker --------------------------------------------------------------------------------
 
     def _work(self) -> None:
-        import comtypes
-
-        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
         try:
+            init_com()
             self._load()
         except Exception as e:
             log.exception("Start fehlgeschlagen")

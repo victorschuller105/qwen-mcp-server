@@ -105,7 +105,7 @@ def alter(audio: np.ndarray, pitch: float, snr: float | None, music: bool, seed:
     return np.clip(audio, -1, 1).astype(np.float32)
 
 
-def synthetic(corpus: list[dict], clips: int):
+def synthetic(corpus: list[dict], clips: int, part: int = 1, parts: int = 1):
     """clips Aufnahmen, gleichmäßig über Sätze, Stimmen und Sprechweisen verteilt."""
     from huggingface_hub import hf_hub_download
     from piper import PiperVoice, SynthesisConfig
@@ -113,6 +113,8 @@ def synthetic(corpus: list[dict], clips: int):
     loaded = {}
     # Teilerfremde Schrittweiten: Jeder Satz trifft über die Runden auf andere Kombinationen.
     for n, expected in zip(range(clips), itertools.cycle(corpus), strict=False):
+        if n % parts != part - 1:
+            continue
         round_ = n // len(corpus)
         name, speaker = VOICES[(n + round_ * 5) % len(VOICES)]
         style, tempo, pitch, snr = STYLES[(n * 3 + round_) % len(STYLES)]
@@ -193,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="speechtest", description=__doc__.split("\n")[0])
     parser.add_argument("--synthetisch", action="store_true", help="simulierte Stimmen statt Mikrofon")
     parser.add_argument("--anzahl", type=int, default=246, help="Zahl der simulierten Aufnahmen")
+    parser.add_argument("--teil", default="1/1", help="nur ein Teil der Aufnahmen, z. B. 2/3 für parallele Läufe")
     parser.add_argument("--modell", help="Whisper-Modell, sonst das aus den Einstellungen")
     parser.add_argument("--behalten", type=Path, metavar="ORDNER", help="Aufnahmen als WAV speichern")
     parser.add_argument("--bericht", type=Path, help="Bericht als Markdown, Rohdaten daneben als JSON")
@@ -205,7 +208,10 @@ def main(argv: list[str] | None = None) -> int:
         settings["asr"]["model"] = args.modell
     engine = create_engine(settings["asr"], judge.hotwords, print)
     print(f"Erkennung: {engine.description}\n")
-    source = synthetic(corpus, args.anzahl) if args.synthetisch else microphone(corpus, settings["audio"]["device"])
+    if args.synthetisch:
+        source = synthetic(corpus, args.anzahl, *map(int, args.teil.split("/")))
+    else:
+        source = microphone(corpus, settings["audio"]["device"])
     results = run(source, engine, judge, args.behalten)
     if not results:
         return 0
