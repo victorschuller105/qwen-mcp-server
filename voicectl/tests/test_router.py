@@ -61,7 +61,7 @@ def test_speech_corpus_as_text(case):
 
 
 def test_every_pattern_reaches_its_own_intent(router):
-    samples = {"app": "Spotify", "text": "Hallo", "expr": "3 plus 4", "num": "5", "alias": "Dingsda"}
+    samples = {"app": "Spotify", "site": "YouTube", "text": "Hallo", "expr": "3 plus 4", "num": "5", "alias": "Dingsda"}
     for command in load_commands()["commands"]:
         for pattern in command["patterns"]:
             match = router.route(pattern.format(**samples))
@@ -107,8 +107,31 @@ def test_widget_examples_work(router):
 
     for _, _, examples in CHEATSHEET:
         for text in examples:
-            match = router.route(text)
-            assert match and match.score == 100, text
+            steps = router.plan(text)
+            assert steps and all(m.score == 100 for m in steps), text
+
+
+@pytest.mark.parametrize("text,intents", [
+    ("Öffne Chrome und suche nach Wetter Hamburg.", ["open_app", "web_search"]),
+    ("Öffne Chrome, dann maximiere und dann scroll runter", ["open_app", "window", "scroll"]),
+    ("Öffne Chrome und DartCounter", ["open_app", "open_app"]),
+    ("Suche nach Romeo und Julia", ["web_search"]),
+    ("Suche nach Wetter und zeige Nummern", ["web_search", "show_numbers"]),
+    ("Schreibe Hallo und öffne Chrome", ["type_text"]),
+    ("Rechne 3 mal 4 und öffne Chrome", ["calculate", "open_app"]),
+    ("Rechne zwei und zwanzig plus drei", ["calculate"]),
+    ("Und suche nach Wetter", ["web_search"]),
+    ("Wir gehen zurück und dann essen wir", []),
+    ("Mach die Musik leiser und fahr den PC herunter", ["volume", "power"]),
+])
+def test_several_commands(router, text, intents):
+    steps = router.plan(text, lambda name: name.lower() in ("chrome", "dartcounter"))
+    assert [m.intent for m in steps] == intents
+
+
+def test_joined_free_text_stays_whole(router):
+    assert router.plan("Suche nach Romeo und Julia")[0].slots["text"] == "Romeo und Julia"
+    assert router.plan("Schreibe Hallo und öffne Chrome")[0].slots["text"] == "Hallo und öffne Chrome"
 
 
 def test_corrections_only_touch_numbers():

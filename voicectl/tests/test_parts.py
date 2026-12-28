@@ -106,34 +106,60 @@ class FakeMic:
         return getattr(self.rec, name)
 
 
-def _split(mic, busy=0, limit=30):
+def _split(mic, busy=0, limit=30, silence=1200, early=0, final=False):
+    """busy = so viele Ticks (0,1 s) dauert die Erkennung. Ergebnis: (Länge, Sprache, Zeit bis zum Text)."""
     starts, found = [], []
+
+    def recognise(audio):
+        mic.tick(busy)
+        return f"{len(audio) / RATE} {float(audio.sum()) / RATE}", final
 
     def probabilities(audio):
         return np.array([audio[i:i + 512].mean() for i in range(0, len(audio), 512)])
 
-    for audio in utterances(mic, lambda: bool(mic.todo), lambda speaking: mic.tick(),
-                            lambda: Endpointer(1200, probabilities), lambda: limit, lambda: starts.append(1)):
-        found.append((len(audio) / RATE, float(audio.sum()) / RATE))
-        mic.tick(busy)  # so lange dauert die Erkennung
+    for heard in utterances(mic, lambda: bool(mic.todo), lambda speaking: mic.tick(),
+                            lambda: Endpointer(silence, probabilities, early), lambda: limit,
+                            lambda: starts.append(1), recognise):
+        found.append((*map(float, heard.text.split()), heard.since_speech))
     assert len(starts) >= len(found) and not mic.open
     return found
 
 
 def test_handsfree_splits_sentences():
     found = _split(FakeMic([(0, 20), (1, 1.5), (0, 3), (1, 0.8), (0, 3)]))
-    assert [round(s, 1) for _, s in found] == [1.5, 0.8]
-    assert all(length < 4.5 for length, _ in found)  # lange Stille davor ist weg
+    assert [round(s, 1) for _, s, _ in found] == [1.5, 0.8]
+    assert all(length < 4.5 for length, _, _ in found)  # lange Stille davor ist weg
 
 
 def test_handsfree_keeps_speech_during_recognition():
-    found = _split(FakeMic([(0, 1), (1, 1), (0, 1.5), (1, 1), (0, 4)]), busy=45)
-    assert [round(s, 1) for _, s in found] == [1.0, 1.0]
+    found = _split(FakeMic([(0, 1), (1, 1), (0, 1.5), (1, 1), (0, 9)]), busy=45)
+    assert [round(s, 1) for _, s, _ in found] == [1.0, 1.0]
+
+
+def test_handsfree_recognises_during_the_pause():
+    sentence = [(0, 1), (1, 1), (0, 3)]
+    slow, fast, final = (
+        _split(FakeMic(sentence), busy=1, silence=600, early=350, final=f)[0][2] if f is not None
+        else _split(FakeMic(sentence), silence=1200)[0][2] for f in (None, False, True))
+    assert final < fast < slow
+    assert 0.5 <= final <= 0.65 and 0.55 <= fast <= 0.75
+
+
+def test_handsfree_continues_after_a_short_pause():
+    """Weitergesprochen, während die Erkennung schon lief: ein Satz, auch wenn der Anfang ein Befehl ist."""
+    found = _split(FakeMic([(0, 1), (1, 1), (0, 0.5), (1, 1), (0, 3)]), busy=4, silence=600, early=350, final=True)
+    assert [round(s, 1) for _, s, _ in found] == [2.0]
+
+
+@pytest.mark.parametrize("final", [True, False])
+def test_handsfree_next_sentence_during_slow_recognition(final):
+    found = _split(FakeMic([(0, 1), (1, 1), (0, 1), (1, 1), (0, 6)]), busy=25, silence=600, early=350, final=final)
+    assert [round(s, 1) for _, s, _ in found] == [1.0, 1.0]
 
 
 def test_handsfree_has_a_length_limit():
     found = _split(FakeMic([(1, 12), (0, 2)]), limit=5)
-    assert len(found) >= 2 and max(length for length, _ in found) <= 5.2
+    assert len(found) >= 2 and max(length for length, _, _ in found) <= 5.2
 
 
 def test_handsfree_microphone_unplugged():

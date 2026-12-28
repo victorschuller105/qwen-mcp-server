@@ -12,6 +12,7 @@ from ..nlu.router import Match
 from ..policy.guard import Window
 from . import apps as app_actions
 from .calc import CalcError, calculate
+from .sites import Site
 
 _HANDLERS = {}
 BROWSERS = {
@@ -51,12 +52,28 @@ def describe(match: Match) -> str:
 
 @handler("open_app")
 def open_app(ctl, slots, window, confirmed):
-    return app_actions.open_app(ctl.desktop, ctl.apps.resolve(slots["app"]))
+    target = ctl.target(slots["app"])
+    return _open_site(ctl, target) if isinstance(target, Site) else app_actions.open_app(ctl.desktop, target)
+
+
+@handler("open_site")
+def open_site(ctl, slots, window, confirmed):
+    site = ctl.sites.find(slots["site"])
+    if site is None:
+        raise ActionError(f"Die Website „{slots['site']}“ kenne ich nicht. Sag „suche nach {slots['site']}“.")
+    return _open_site(ctl, site)
+
+
+def _open_site(ctl, site: Site) -> str:
+    ctl.desktop.open(site.url)
+    return f"{site.name} wird im Browser geöffnet"
 
 
 @handler("switch_app")
 def switch_app(ctl, slots, window, confirmed):
-    app = ctl.apps.resolve(slots["app"])
+    app = ctl.target(slots["app"])
+    if isinstance(app, Site):
+        return _open_site(ctl, app)
     target = app_actions.find_window(ctl.desktop, app)
     if not target:
         raise ActionError(f"{app.name} läuft gerade nicht")
@@ -95,7 +112,7 @@ def learn_alias(ctl, slots, window, confirmed):
     alias = slots["alias"].strip()
     if len(compact(alias)) < 3:
         raise ActionError("Der neue Name ist zu kurz")
-    app = ctl.apps.resolve(slots["app"])
+    app = ctl.target(slots["app"])
     save_alias(alias.lower(), app.name)
     ctl.apps.learned[compact(alias)] = app.name
     return f"Gemerkt: „{alias}“ heißt {app.name}"

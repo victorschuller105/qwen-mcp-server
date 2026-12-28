@@ -1,7 +1,7 @@
 import pytest
 from conftest import CHROME, NOTEPAD, REKORDBOX, TRADING
 
-from voicectl.config import load_commands
+from voicectl.config import ConfigError, load_commands
 from voicectl.desktop.uia_types import Element
 from voicectl.nlu import llm_fallback
 from voicectl.policy.guard import Guard, Verdict, Window
@@ -140,7 +140,8 @@ def test_dj_mode_only_allows_whitelist(ctl):
         if command["intent"] in ctl.settings["policy"]["dj_mode_intents"]:
             continue
         for pattern in command["patterns"]:
-            ctl.handle(pattern.format(app="Spotify", text="Hallo", expr="3 plus 4", num="5", alias="Dingsda"))
+            ctl.handle(pattern.format(
+                app="Spotify", site="YouTube", text="Hallo", expr="3 plus 4", num="5", alias="Dingsda"))
             ctl.confirm()
     assert ctl.desktop.log == []
     ctl.handle("rechne 3 plus 4")
@@ -304,10 +305,10 @@ def test_llm_plan_runs_through_guard(ctl, monkeypatch):
     ctl.settings["llm"]["enabled"] = True
     plan = [call("volume", op="down"), call("open_app", app="Chrome")]
     monkeypatch.setattr(llm_fallback, "ask", lambda *a: llm_fallback.validate(plan))
-    ctl.handle("mach mal die Musik leiser und öffne danach Chrome")
+    ctl.handle("mach es etwas ruhiger und öffne danach Chrome")
     assert ctl.desktop.volume == 40 and ctl.desktop.log[-1] == ("activate", 2)
     ctl.desktop.front = REKORDBOX
-    ctl.handle("mach mal die Musik leiser und öffne danach Chrome")
+    ctl.handle("mach es etwas ruhiger und öffne danach Chrome")
     assert ctl.desktop.volume == 40
 
 
@@ -315,3 +316,85 @@ def test_llm_offline_is_not_fatal(ctl):
     ctl.settings["llm"].update(enabled=True, url="http://127.0.0.1:9", timeout_s=1)
     ctl.handle("mach irgendwas Schönes")
     assert "Nicht verstanden" in ctl.ui.last[1]
+
+
+# Websites, mehrere Befehle, frühes Ausführen ---------------------------------------
+
+
+@pytest.mark.parametrize("text,url", [
+    ("Öffne Dart-Counter.", "https://dartcounter.net"), ("öffne Dart Counter", "https://dartcounter.net"),
+    ("geh auf Dartcounter", "https://dartcounter.net"), ("öffne die Seite YouTube", "https://www.youtube.com"),
+    ("geh auf beispiel punkt de", "https://beispiel.de"), ("öffne www.Beispiel.de", "https://beispiel.de"),
+    ("wechsle zu YouTube", "https://www.youtube.com"),
+])
+def test_websites(ctl, text, url):
+    ctl.handle(text)
+    assert ctl.desktop.log == [("open", url)]
+
+
+def test_unknown_website(ctl):
+    assert ctl.ignores("geh auf keinen Fall") and not ctl.ignores("geh auf DartCounter")
+    ctl.handle("geh auf Quatschseite")
+    assert ctl.desktop.log == [] and "suche nach" in ctl.ui.last[1]
+
+
+def test_installed_app_wins_over_website(ctl):
+    from voicectl.actions.apps import App
+
+    ctl.apps.installed.append(App("YouTube", "yt"))
+    ctl.handle("öffne YouTube")
+    assert ctl.desktop.log == [("open", "yt")]
+
+
+def test_website_nickname(ctl):
+    ctl.handle("merke Pfeile heißt DartCounter")
+    ctl.handle("öffne Pfeile")
+    assert ctl.desktop.log == [("open", "https://dartcounter.net")]
+
+
+def test_several_commands_in_one_sentence(ctl):
+    ctl.handle("Öffne Chrome und suche nach Wetter Hamburg")
+    assert ctl.desktop.log == [("activate", 2), ("open", "https://www.google.com/search?q=Wetter+Hamburg")]
+    ctl.desktop.log.clear()
+    ctl.handle("öffne Chrome und neuer Tab")
+    assert ctl.desktop.log == [("activate", 2), ("press", "ctrl", "t")]
+
+
+def test_next_command_never_hits_the_wrong_window(ctl, monkeypatch):
+    """Rekordbox startet, liegt aber nie vorne: Nichts darf in den Editor gehen."""
+    monkeypatch.setattr("voicectl.controller.time.sleep", lambda s: None)
+    ctl.handle("öffne Rekordbox und schließe das Fenster")
+    assert [entry[0] for entry in ctl.desktop.log] == ["open"] and ctl.ui.last[0] == "error"
+
+
+def test_several_commands_respect_the_rules(ctl):
+    ctl.handle("öffne Chrome und kaufe Bitcoin")
+    assert ctl.desktop.log == [] and ctl.ui.last[0] == "error"
+    ctl.handle("fahr den PC herunter und mach lauter")
+    assert ctl.desktop.volume == 50 and ctl.pending
+    ctl.handle("nein")
+    assert ctl.desktop.log == [] and ctl.desktop.volume == 50
+    ctl.handle("lösche das und mach lauter")
+    ctl.handle("bestätigen")
+    assert ctl.desktop.log[0] == ("press", "delete") and ctl.desktop.volume == 60
+
+
+@pytest.mark.parametrize("text,final", [
+    ("Öffne Chrome.", True), ("Öffne DartCounter", True), ("lauter", True), ("scroll runter", True),
+    ("neuer Tab", True), ("stumm", False), ("Ton an", True), ("öffne Visual", False), ("rechne 38 minus 9", False),
+    ("schreibe Hallo", False), ("suche nach Wetter", False), ("lösche das", False), ("klick", False),
+    ("schließe Chrome", False), ("Öffner Chrome", False), ("Guten Morgen", False), ("Lautstärke 30", False),
+])
+def test_what_runs_without_waiting(ctl, text, final):
+    assert ctl.is_final(text) is final
+
+
+def test_own_websites(tmp_path):
+    (tmp_path / "commands.yaml").write_text(
+        "websites:\n  verein: beispiel.org/plan\n  youtube: https://m.youtube.com", encoding="utf-8")
+    sites = load_commands(tmp_path)["websites"]
+    assert sites["verein"]["url"] == "https://beispiel.org/plan" and list(sites)[0] == "verein"
+    assert sites["youtube"]["url"] == "https://m.youtube.com" and sites["youtube"]["aliases"]
+    (tmp_path / "commands.yaml").write_text("websites:\n  x: file:///c:/a.exe", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_commands(tmp_path)

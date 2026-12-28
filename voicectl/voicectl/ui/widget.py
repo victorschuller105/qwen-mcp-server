@@ -113,6 +113,9 @@ class Widget:
     def set_last(self, transcript: str, understood: bool = True) -> None:
         self.last.configure(text=f"{'Verstanden' if understood else 'Kein Befehl'}: „{transcript[:120]}“")
 
+    def set_time(self, seconds: float) -> None:
+        self.last.configure(text=f"{self.last.cget('text')}  ({f'{seconds:.1f}'.replace('.', ',')} s)")
+
     def _set_open(self, is_open: bool) -> None:
         self.state["open"] = is_open
         if is_open:

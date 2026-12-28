@@ -30,7 +30,8 @@ class Endpointer:
 
     WINDOW_S = 2.0
 
-    def __init__(self, end_silence_ms: int, probabilities=speech_probabilities):
+    def __init__(self, end_silence_ms: int, probabilities=speech_probabilities, early_ms: int = 0):
+        self.early = RATE * early_ms // 1000  # ab hier darf die Erkennung schon anfangen, 0 = nie
         self.silence = RATE * end_silence_ms // 1000
         self.probabilities = probabilities
         self.last_speech: int | None = None
@@ -42,3 +43,8 @@ class Endpointer:
         if len(voiced):
             self.last_speech = start + int(voiced[-1] + 1) * FRAME
         return self.last_speech is not None and len(audio) - self.last_speech >= self.silence
+
+    def next_speech(self, audio: np.ndarray, after: int) -> int | None:
+        """Wo nach dieser Stelle wieder gesprochen wird."""
+        voiced = np.flatnonzero(self.probabilities(audio[after:]) > _THRESHOLD)
+        return after + int(voiced[0]) * FRAME if len(voiced) else None

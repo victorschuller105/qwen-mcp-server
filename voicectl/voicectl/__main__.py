@@ -20,13 +20,19 @@ from .config import ConfigError, load_commands, load_settings
 def explain(text: str) -> dict:
     """Was würde passieren? Führt nichts aus."""
     from .actions.calc import CalcError, calculate
+    from .actions.sites import Sites
     from .nlu.router import Router
     from .policy.guard import effective_risk
 
     commands = load_commands()
-    match = Router(commands["commands"], commands["corrections"]).route(text)
-    if match is None:
+    sites = Sites(commands["websites"], {})
+    steps = Router(commands["commands"], commands["corrections"]).plan(text, lambda name: bool(sites.find(name)))
+    if not steps:
         return {"text": text, "intent": None}
+    if len(steps) > 1:
+        return {"text": text, "steps": [
+            {"intent": m.intent, "slots": m.slots, "risk": effective_risk(m.intent, m.risk)} for m in steps]}
+    match = steps[0]
     out = {"text": text, "intent": match.intent, "slots": match.slots,
            "risk": effective_risk(match.intent, match.risk), "score": round(match.score)}
     if match.intent == "calculate":

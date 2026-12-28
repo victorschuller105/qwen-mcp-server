@@ -249,7 +249,7 @@ def test_handsfree_in_the_real_app(monkeypatch):
         return np.array([audio[i:i + 512].mean() for i in range(0, len(audio), 512)])
 
     monkeypatch.setattr(module, "trim", lambda audio: audio)
-    monkeypatch.setattr(module, "Endpointer", lambda ms: Endpointer(ms, probabilities))
+    monkeypatch.setattr(module, "Endpointer", lambda ms, early_ms=0: Endpointer(ms, probabilities, early_ms))
     app = module.VoiceApp()
     try:
         app.post("toggle")

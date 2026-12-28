@@ -6,7 +6,7 @@ import re
 
 FILLERS = {
     "bitte", "mal", "ma", "doch", "eben", "kurz", "jetzt", "nun", "halt", "so", "also", "mir",
-    "okay", "hey", "ey", "äh", "ähm",
+    "dann", "danach", "okay", "hey", "ey", "äh", "ähm",
 }
 
 # Typische Whisper-Ausgaben bei Stille oder Musik (Trainingsdaten aus Untertiteln).

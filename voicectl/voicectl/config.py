@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -80,6 +81,20 @@ def load_commands(directory: Path | None = None) -> dict[str, Any]:
         aliases = [*old.get("aliases", []), *map(str, app.get("aliases") or [])]
         old.update(app)
         old["aliases"] = aliases
+
+    sites = user.get("websites") or {}
+    if not isinstance(sites, dict):
+        raise ConfigError("commands.yaml: websites erwartet Einträge der Form „name: adresse“")
+    # Eigene Websites zuerst, damit sie Vorrang haben. Kurzform: „name: adresse“
+    own = {str(k): dict(v) if isinstance(v, dict) else {"url": v} for k, v in sites.items()}
+    data["websites"] = {**own, **{k: {**v, **own.get(k, {})} for k, v in data["websites"].items()}}
+    for key, site in data["websites"].items():
+        url = str(site.get("url") or "").strip()
+        if "://" not in url:
+            url = f"https://{url}"
+        if not re.fullmatch(r"https?://[^\s/:]+\.[^\s]+", url):
+            raise ConfigError(f"commands.yaml: Bei der Website „{key}“ fehlt eine gültige Adresse (url)")
+        site["url"] = url
 
     for command in user.get("commands") or []:
         if not isinstance(command, dict) or not command.get("intent") or not command.get("patterns"):

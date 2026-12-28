@@ -8,6 +8,7 @@ Freitext wird unverändert aus dem Original übernommen, inklusive Großschreibu
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +25,9 @@ _WORD_THRESHOLD = 83
 _PHRASE_THRESHOLD = 88
 # In diesen Platzhaltern sind „mal“ und „bitte“ Inhalt, kein Füllwort.
 _VERBATIM = {"text", "expr"}
+# „Öffne Chrome und suche nach Wetter“
+_CONNECTOR = re.compile(r"[,.;]?\s+und(?:\s+(?:dann|danach))?\s+|[,.;]\s*(?:dann|danach)\s+", re.IGNORECASE)
+_APP_INTENTS = {"open_app", "switch_app", "close_app"}
 _UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
 
 
@@ -64,7 +68,7 @@ class Router:
     def route(self, transcript: str) -> Match | None:
         text = transcript.strip()
         words = word_spans(text)
-        while words and words[0][0] in FILLERS:
+        while words and (words[0][0] in FILLERS or words[0][0] == "und"):
             words = words[1:]
         if not words:
             return None
@@ -81,12 +85,58 @@ class Router:
                 best = key, Match(p.intent, {**slots, **dict(p.args)}, p.risk, score)
         return best[1] if best else self._similar_phrase(words) or self._bare_expression(words, text)
 
+    def plan(self, transcript: str, knows: Callable[[str], bool] = lambda name: False) -> list[Match]:
+        """Ein Satz, ein oder mehrere Befehle. Geteilt wird nur, wenn jeder Teil für sich ein Befehl ist.
+
+        knows sagt, ob es ein Programm oder eine Website dieses Namens gibt („öffne Chrome und Spotify“).
+        """
+        whole = self.route(transcript)
+        single = [whole] if whole else []
+        joints = list(_CONNECTOR.finditer(transcript))
+        if not joints or (whole and "app" in whole.slots and knows(whole.slots["app"])):
+            return single
+        starts = [0, *(j.end() for j in joints)]
+        ends = [*(j.start() for j in joints), len(transcript)]
+        steps: list[Match] = []
+        for i, (start, end) in enumerate(zip(starts, ends, strict=True)):
+            part = transcript[start:end]
+            match = self.route(part)
+            if match and match.source == "ausdruck" and i:  # „zwei und zwanzig plus drei“
+                return single
+            if match is None and steps and steps[-1].intent in _APP_INTENTS and knows(part.strip(" .,!?")):
+                before = steps[-1]
+                match = Match(before.intent, {"app": part.strip(" .,!?")}, before.risk, before.score)
+            if match is None:
+                return single
+            if "text" in match.slots and i + 1 < len(starts):
+                # Freitext darf „und“ enthalten. Nur eine Suche endet vor einem klaren weiteren Befehl.
+                rest = transcript[starts[i + 1]:]
+                after = self.plan(rest, knows)
+                clear = len(rest.split()) > 1 and after and all(m.score == 100 for m in after)
+                if match.intent == "web_search" and clear:
+                    return [*steps, match, *after]
+                return [*steps, self.route(transcript[start:]) or match]
+            steps.append(match)
+        return steps
+
+    def is_complete(self, transcript: str, match: Match) -> bool:
+        """Steht der Befehl fest, auch wenn noch Wörter kämen? „stumm“ nicht, wegen „stumm aus“."""
+        if match.score < 100 or set(match.slots) & {"text", "expr", "num", "alias"}:
+            return False
+        said = [w for w, _, _ in word_spans(transcript) if w not in FILLERS and w != "und"]
+        return not any(
+            len(p.parts) > len(said) and list(p.parts[: len(said)]) == said
+            and (p.intent != match.intent or p.parts[len(said)].startswith("{")
+                 or any(match.slots.get(k) != v for k, v in p.args))
+            for p in self.patterns
+        )
+
     def _bare_expression(self, words, text) -> Match | None:
         """„38 minus 9“ ohne „rechne“, oder mit verhörtem Anfang („Watt is 30 minus 11“)."""
         for word, start, _ in words[:3]:
             expr = apply_corrections(text[start:], self.corrections)
             if is_expression(expr):
-                return Match("calculate", {"expr": expr}, 0, 90.0)
+                return Match("calculate", {"expr": expr}, 0, 90.0, source="ausdruck")
             if word.isdigit():
                 break
         return None
@@ -172,6 +222,6 @@ def _slot(name: str, words, text: str, last: bool, corrections: dict[str, str]):
     value = text[start:end]
     if name == "num":
         return parse_number(apply_corrections(value, corrections))
-    if name == "app":
+    if name in ("app", "site"):
         value = re.sub(r"^(?:den|die|das|der|dem)\s+", "", value, flags=re.IGNORECASE)
     return value

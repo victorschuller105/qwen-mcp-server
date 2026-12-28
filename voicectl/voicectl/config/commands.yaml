@@ -29,6 +29,24 @@ apps:
     target: notepad.exe
     exe: notepad.exe
 
+# Websites öffnen sich im Standardbrowser. Kurzform für eigene: „meine seite: https://beispiel.de“
+websites:
+  dartcounter:
+    name: DartCounter
+    url: https://dartcounter.net
+    aliases: [dart counter, darts counter, dartkaunter, dart kaunter, dart konter]
+  youtube: {name: YouTube, url: https://www.youtube.com, aliases: [you tube, jutub]}
+  google: {name: Google, url: https://www.google.com, aliases: [google suche]}
+  gmail: {name: Gmail, url: https://mail.google.com, aliases: [google mail]}
+  google maps: {name: Google Maps, url: https://www.google.com/maps, aliases: [maps]}
+  whatsapp: {name: WhatsApp Web, url: https://web.whatsapp.com, aliases: [whats app]}
+  wikipedia: {name: Wikipedia, url: https://de.wikipedia.org}
+  amazon: {name: Amazon, url: https://www.amazon.de}
+  ebay: {name: eBay, url: https://www.ebay.de}
+  github: {name: GitHub, url: https://github.com, aliases: [git hub]}
+  netflix: {name: Netflix, url: https://www.netflix.com}
+  instagram: {name: Instagram, url: https://www.instagram.com}
+
 commands:
   # Apps und Fenster ------------------------------------------------------
   - intent: open_app
@@ -135,6 +153,9 @@ commands:
     risk: 0
 
   # Browser und Scrollen ----------------------------------------------------
+  - intent: open_site
+    patterns: ["geh auf {site}", "gehe auf {site}", "geh auf die seite {site}", "öffne die seite {site}", "öffne seite {site}", "öffne die website {site}", "öffne website {site}", "öffne die webseite {site}", "öffne webseite {site}", "ruf {site} auf", "rufe {site} auf"]
+    risk: 0
   - intent: web_search
     patterns: ["suche nach {text}", "google nach {text}", "suche im internet nach {text}"]
     risk: 0

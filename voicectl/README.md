@@ -74,9 +74,24 @@ grau = aus, blau = bereit, rot = hört zu, gelb = arbeitet, grün = Diktat berei
 | Rechnen | „rechne 38 minus 9“, „was ist 15 Prozent von 80“. Das Ergebnis liegt in der Zwischenablage. |
 | Fenster | „Fenster links“, „maximiere“, „minimiere“, „schließe das Fenster“ |
 | Ton und Musik | „lauter“, „Lautstärke 30 Prozent“, „stumm“, „Pause“, „nächstes Lied“ |
+| Websites | „öffne DartCounter“, „geh auf YouTube“, „geh auf beispiel punkt de“ |
+| Mehreres | „öffne Chrome und suche nach Wetter Hamburg“, „öffne Chrome und Spotify“ |
 | Browser | „neuer Tab“, „zurück“, „suche nach Pizza in Hamburg“, „scroll runter“ |
 | Klicken | „zeige Nummern“, dann „klick 7“. Ohne Nummern: „zeige Raster“, „Feld 5“, „klick“ |
 | Neuer Name | „merke Krachkiste heißt Rekordbox“ |
+
+**Eigene Websites** kommen in die `commands.yaml` (Tray-Menü → *Befehle und Apps öffnen*). Sie öffnen sich im
+Standardbrowser. Gibt es ein installiertes Programm mit genau demselben Namen, geht das Programm vor:
+
+```yaml
+websites:
+  mein verein: https://beispiel.de/termine
+```
+
+**Tempo:** Beim dauerhaften Zuhören wartet voicectl 0,6 Sekunden Sprechpause ab (`audio.free_end_silence_ms`).
+Eindeutige, harmlose Befehle wie „öffne Chrome“ laufen schon früher los (`audio.early_silence_ms`). Das Widget zeigt
+hinter dem letzten Satz, wie lange es vom letzten Wort bis zur Ausführung gedauert hat, im Protokoll steht es
+aufgeteilt unter „Zeit:“. Beim Halten der Taste zählt die Zeit ab dem Loslassen.
 
 „100 plus 19 Prozent“ ergibt 119, wie auf dem Taschenrechner.
 

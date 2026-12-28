@@ -128,6 +128,11 @@ class AppIndex:
         return list(dict.fromkeys([a.aliases[1] if len(a.aliases) > 1 else a.name for a in self.configured]
                                   + list(self.learned.values())))[:40]
 
+    def has(self, spoken: str) -> bool:
+        """Gibt es ein Programm mit genau diesem Namen?"""
+        name = compact(self.learned.get(compact(spoken), spoken))
+        return any(name == compact(n) for a in [*self.configured, *self.installed] for n in [a.name, *a.aliases])
+
     def resolve(self, spoken: str) -> App:
         spoken = self.learned.get(compact(spoken), spoken)
         ranked: list[tuple[float, App]] = [

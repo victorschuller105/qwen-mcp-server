@@ -8,15 +8,20 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .actions import handlers
+from .actions.apps import App, find_window
 from .actions.overlay_click import ClickOverlay
+from .actions.sites import Site, Sites
 from .desktop import ActionError, NeedsConfirmation
 from .nlu import llm_fallback
 from .nlu.normalize import apply_spoken_punctuation, is_hallucination
 from .nlu.router import Match, Router
-from .policy.guard import INPUT_INTENTS, Guard, Verdict, Window
+from .policy.guard import INPUT_INTENTS, Guard, Verdict, Window, effective_risk
+
+_NEEDS_WINDOW = INPUT_INTENTS | {"show_numbers", "show_grid"}
+_OPENS = {"open_app", "switch_app", "open_site", "web_search"}
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +32,7 @@ class Pending:
     window: Window
     question: str
     expires: float
+    rest: list[Match] = field(default_factory=list)  # weitere Befehle aus demselben Satz
 
 
 class Controller:
@@ -36,6 +42,7 @@ class Controller:
         self.history, self.speak, self.clock = history, speak, clock
         self.router = Router(commands["commands"], commands.get("corrections"))
         self.commands = commands["commands"]
+        self.sites = Sites(commands.get("websites") or {}, apps.learned)
         self.guard = Guard(settings["policy"])
         self.overlay = ClickOverlay(desktop, ui)
         self.dictation = False
@@ -65,7 +72,8 @@ class Controller:
         if p is None or self.clock() >= p.expires:
             self.ui.toast("Es gibt nichts zu bestätigen", "info")
             return
-        self._execute(p.match, p.window, confirmed=True)
+        if self._execute(p.match, p.window, confirmed=True) and p.rest:
+            self._run([p.match, *p.rest], p.window, start=1)
 
     def cancel(self) -> None:
         was_pending, self.pending = self.pending is not None, None
@@ -78,8 +86,32 @@ class Controller:
         """Beim Dauerzuhören: Gespräche nebenbei sind keine Befehle, deshalb hier nicht raten."""
         if self.pending or self.dictation:
             return False
-        match = self.router.route(transcript)
-        return match is None or (match.risk > 0 and match.score < 100)
+        steps = self.router.plan(transcript, self.knows)
+        return not steps or any(
+            (m.risk > 0 and m.score < 100) or (m.intent == "open_site" and not self.sites.find(m.slots["site"]))
+            for m in steps
+        )
+
+    def knows(self, name: str) -> bool:
+        return self.apps.has(name) or self.sites.find(name) is not None
+
+    def target(self, spoken: str) -> App | Site:
+        """Installierte Programme mit genau diesem Namen gehen vor, dann Websites, dann ähnliche Programme."""
+        site = None if self.apps.has(spoken) else self.sites.find(spoken)
+        return site or self.apps.resolve(spoken)
+
+    def is_final(self, transcript: str) -> bool:
+        """Beim Dauerzuhören: harmloser, eindeutiger Befehl, der keine längere Sprechpause braucht."""
+        if self.pending or self.dictation or is_hallucination(transcript):
+            return False
+        steps = self.router.plan(transcript, self.knows)
+        if not steps or any(effective_risk(m.intent, m.risk) for m in steps):
+            return False
+        last = steps[-1]
+        name = last.slots.get("app") or last.slots.get("site")
+        if name:
+            return last.score == 100 and self.knows(name)
+        return self.router.is_complete(transcript, last) if len(steps) == 1 else False
 
     def handle(self, transcript: str, window: Window | None = None) -> None:
         """Ein erkanntes Transkript verarbeiten. window = Vordergrund beim Tastendruck."""
@@ -108,15 +140,51 @@ class Controller:
                 self._execute(Match("dictated_text", {"text": text}, 1), window)
             return
 
-        if match is None and self.settings["llm"]["enabled"]:
+        steps = self.router.plan(transcript, self.knows)
+        if not steps and self.settings["llm"]["enabled"]:
             self._ask_llm(transcript, window)
             return
-        if match is None:
+        if not steps:
             self.history(transcript, "-")
             self.ui.toast(f"Nicht verstanden: „{transcript}“", "error")
             return
-        self.history(transcript, match.intent)
-        self._execute(match, window)
+        self.history(transcript, ",".join(m.intent for m in steps))
+        self._run(steps, window)
+
+    def _run(self, steps: list[Match], window: Window, start: int = 0) -> None:
+        """Befehle eines Satzes der Reihe nach. Nach einem Fehler ist Schluss."""
+        if any(effective_risk(m.intent, m.risk) >= 3 for m in steps):
+            steps, start = [m for m in steps if effective_risk(m.intent, m.risk) >= 3][:1], 0
+        for i in range(start, len(steps)):
+            if i:
+                try:
+                    if steps[i].intent in _NEEDS_WINDOW and steps[i - 1].intent in _OPENS:
+                        self._wait_for(steps[i - 1])
+                    window = self.desktop.foreground()
+                except ActionError as e:
+                    self.ui.toast(str(e), "error")
+                    return
+            if not self._execute(steps[i], window):
+                return
+            if self.pending:
+                self.pending.rest = steps[i + 1:]
+                return
+
+    def _wait_for(self, opened: Match) -> None:
+        """Bis das gerade geöffnete Fenster vorne ist, sonst ginge der nächste Befehl ins falsche."""
+        name = opened.slots.get("app") or opened.slots.get("site")
+        target = self.target(name) if name else None
+        for _ in range(80):
+            front = self.desktop.foreground()
+            if isinstance(target, App):
+                window = find_window(self.desktop, target)
+                if front.exe.lower() in target.exes or (window and window.handle == front.handle):
+                    return
+            elif front.exe.lower() in handlers.BROWSERS:
+                time.sleep(1.5)  # die Seite braucht einen Moment
+                return
+            time.sleep(0.1)
+        raise ActionError("Das Fenster ist noch nicht vorne. Sag den nächsten Befehl bitte noch einmal.")
 
     def _ask_llm(self, transcript: str, window: Window) -> None:
         try:

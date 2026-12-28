@@ -15,7 +15,7 @@ from .actions.apps import AppIndex
 from .asr import create_engine
 from .audio.capture import Recorder
 from .audio.handsfree import utterances
-from .audio.vad import RATE, Endpointer, trim
+from .audio.vad import Endpointer, trim
 from .config import cache_dir, ensure_user_file, load_commands, load_settings
 from .controller import Controller
 from .desktop import ActionError, init_com
@@ -212,7 +212,8 @@ class VoiceApp:
 
             self.controller.speak = Speaker()
         self.engine = create_engine(
-            self.settings["asr"], self.apps.hotwords(), lambda text: self.overlay.toast(text, "info", 1800)
+            self.settings["asr"], self.apps.hotwords() + self.controller.sites.names()[:5],
+            lambda text: self.overlay.toast(text, "info", 1800),
         )
         trim(self.recorder.audio())  # VAD-Modell vorladen
         while not self.events.empty():  # Tastendrücke während des Ladens verwerfen
@@ -251,25 +252,40 @@ class VoiceApp:
             self.controller.expire_confirmation(force=True)
             return
         self._status("working")
-        started = time.monotonic()
+        released = time.monotonic()
         speech = trim(audio)
         text = self.engine.transcribe(speech, self.controller.dictation) if speech is not None else ""
-        log.info("Erkennung: %.0f ms für %.1f s Audio", (time.monotonic() - started) * 1000, len(audio) / RATE)
+        recognition = time.monotonic() - released
         self.overlay.hide_toast()
         if not text:
             self.overlay.toast("Ich habe nichts gehört", "info")
+        started = time.monotonic()
         self.controller.handle(text, window)
+        if text:
+            self._timing(recognition, recognition, time.monotonic() - started)
 
     def _listen_free(self) -> None:
         """Bis zum nächsten Tastendruck jeden Satz prüfen und nur klare Befehle ausführen."""
         config, window = self.settings["audio"], None
 
-        def setting(name: str):
-            return config[f"dictation_{name}" if self.controller.dictation else name]
+        def new_endpoint() -> Endpointer:
+            if self.controller.dictation:
+                return Endpointer(config["dictation_end_silence_ms"])
+            return Endpointer(config["free_end_silence_ms"], early_ms=config["early_silence_ms"])
+
+        def limit() -> float:
+            return config["dictation_max_duration_s" if self.controller.dictation else "max_duration_s"]
+
+        def recognise(audio) -> tuple[str, bool]:
+            self._status("working")
+            speech = trim(audio)
+            text = self.engine.transcribe(speech, self.controller.dictation) if speech is not None else ""
+            self._status("ready")
+            return text, bool(text) and self.controller.is_final(text)
 
         def idle(speaking: bool) -> None:
             try:
-                kind, value = self.events.get(timeout=0.12)
+                kind, value = self.events.get(timeout=0.05 if speaking else 0.12)
             except queue.Empty:
                 if not speaking:
                     self.controller.expire_confirmation()
@@ -286,21 +302,25 @@ class VoiceApp:
         self._status("ready")
         self.overlay.toast("Ich höre dauerhaft zu. Sprich einfach, z. B. „öffne Chrome“.", "listen")
         with contextlib.closing(utterances(
-            self.recorder, lambda: self.free and self.enabled, idle,
-            lambda: Endpointer(setting("end_silence_ms")), lambda: setting("max_duration_s"), on_speech,
+            self.recorder, lambda: self.free and self.enabled, idle, new_endpoint, limit, on_speech, recognise,
         )) as parts:
-            for audio in parts:
-                self._status("working")
-                speech = trim(audio)
-                text = self.engine.transcribe(speech, self.controller.dictation) if speech is not None else ""
-                if not self.free:  # währenddessen ausgeschaltet
-                    self.controller.expire_confirmation(force=True)
-                    break
+            for heard in parts:
+                text, started = heard.text, time.monotonic()
                 if text and self.controller.ignores(text):  # nur anzeigen, nicht protokollieren
                     self.overlay.call(self.widget.set_last, text, False)
-                else:
-                    self.controller.handle(text, window)
+                    continue
+                self.controller.handle(text, window)
+                if text:
+                    self._timing(heard.since_speech, heard.recognition, time.monotonic() - started)
                 self._status("ready")
+        self.controller.expire_confirmation(force=True)  # beim Ausschalten bleibt keine Frage offen
+
+    def _timing(self, since_speech: float, recognition: float, action: float) -> None:
+        """since_speech = vom letzten Wort bis zum fertigen Text, enthält Sprechpause und Erkennung."""
+        total = since_speech + action
+        log.info("Zeit: %.0f ms ab dem letzten Wort (Erkennung %.0f ms, Ausführung %.0f ms)",
+                 total * 1000, recognition * 1000, action * 1000)
+        self.overlay.call(self.widget.set_time, total)
 
     def _record(self):
         """Bis Taste losgelassen, Sprechpause oder Höchstdauer. None = verworfen."""
