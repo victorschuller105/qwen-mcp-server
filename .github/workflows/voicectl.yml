@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: voicectl-${{ github.ref }}
-  cancel-in-progress: true
-
 defaults:
   run:
     working-directory: voicectl
@@ -89,7 +85,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip, cache-dependency-path: voicectl/pyproject.toml}
-      - run: pip install -e . piper-tts
+      - run: pip install -e .[dev] piper-tts
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
@@ -100,6 +96,7 @@ jobs:
           --anzahl 246 --teil ${{ matrix.part }}/4 --bericht bericht.md
       - name: Zahlen 1 bis 180
         if: matrix.part == 1
+        shell: bash  # mit pipefail
         run: |
           python tests/make_numbers.py zahlen.wav
           python -m voicectl --kalibrieren zahlen.wav --von 1 --bis 180 --modell ${{ matrix.model }} | tee zahlen.txt

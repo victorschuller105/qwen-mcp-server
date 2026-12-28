@@ -14,12 +14,14 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from ..actions.calc import is_expression
+from ..policy.guard import effective_risk
 from .corrections import apply_corrections
 from .normalize import FILLERS, word_spans
 from .numbers_de import parse_number
 
 _MIN_FUZZY_LEN = 5
 _WORD_THRESHOLD = 83
+_PHRASE_THRESHOLD = 88
 # In diesen Platzhaltern sind „mal“ und „bitte“ Inhalt, kein Füllwort.
 _VERBATIM = {"text", "expr"}
 _UMLAUTS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
@@ -77,7 +79,20 @@ class Router:
             key = (score == 100, p.literals, score, -order)
             if best is None or key > best[0]:
                 best = key, Match(p.intent, {**slots, **dict(p.args)}, p.risk, score)
-        return best[1] if best else None
+        return best[1] if best else self._similar_phrase(words)
+
+    def _similar_phrase(self, words) -> Match | None:
+        """„Zroll nach unten“: feste Sätze als Ganzes vergleichen. Nie für kritische Befehle."""
+        said = "".join(w for w, _, _ in words if w not in FILLERS)
+        best, best_score = None, _PHRASE_THRESHOLD
+        for p in self.patterns:
+            phrase = "".join(p.parts)
+            if "{" in phrase or len(phrase) < 7 or p.intent == "confirm" or effective_risk(p.intent, p.risk) >= 2:
+                continue
+            score = fuzz.ratio(said, phrase)
+            if score >= best_score:
+                best, best_score = p, score
+        return Match(best.intent, dict(best.args), best.risk, min(best_score, 98.0)) if best else None
 
     def _match(self, p: _Pattern, words, text) -> tuple[dict[str, Any], float] | None:
         i, scores, slots = 0, [], {}

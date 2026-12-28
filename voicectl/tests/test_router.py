@@ -70,6 +70,28 @@ def test_every_pattern_reaches_its_own_intent(router):
                 assert match.slots[key] == value, pattern
 
 
+def test_prompt_is_inert(router):
+    """Gibt Whisper bei Lärm den eigenen Prompt zurück, darf nichts passieren."""
+    from voicectl.asr import COMMAND_PROMPT
+
+    words = COMMAND_PROMPT.replace(".", "").split(", ")
+    assert router.route(COMMAND_PROMPT) is None
+    for start in range(len(words)):
+        for end in range(start + 2, len(words) + 1):
+            match = router.route(", ".join(words[start:end]))
+            # „schließe öffne“ und „öffne rechne“ suchen ein Programm, das es nicht gibt
+            assert match is None or match.intent in ("calculate", "open_app", "close_app"), words[start:end]
+
+
+@pytest.mark.parametrize("heard,intent", [
+    ("Zroll nach unten.", "scroll"), ("Skoll nach unten.", "scroll"), ("Neue Tab.", "browser"),
+    ("Hallo zusammen", None), ("Fahr den PC herrunder", None),
+])
+def test_similar_phrases(router, heard, intent):
+    match = router.route(heard)
+    assert (match.intent if match else None) == intent
+
+
 def test_corrections_only_touch_numbers():
     router = Router(load_commands()["commands"], {"dreizen": "13"})
     assert router.route("klick dreizen").slots["num"] == 13

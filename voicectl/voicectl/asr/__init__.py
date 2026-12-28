@@ -6,8 +6,11 @@ from typing import Protocol
 
 import numpy as np
 
+# Nur Vokabular, keine ausführbaren Sätze: Bei Lärm gibt Whisper den Prompt manchmal als
+# Transkript zurück, und dann darf daraus kein Befehl entstehen (siehe test_prompt_is_inert).
 COMMAND_PROMPT = (
-    "Öffne Rekordbox. Schreibe Hallo. Rechne 38 minus 9. Schließe das Fenster. Lautstärke 30 Prozent."
+    "Wortliste: Fenster, Lautstärke, Nummern, Raster, Klick, Tab, Diktat, lauter, leiser, plus, minus, mal, "
+    "geteilt durch, Prozent, scroll, maximiere, schließe, öffne, rechne, schreibe."
 )
 
 
