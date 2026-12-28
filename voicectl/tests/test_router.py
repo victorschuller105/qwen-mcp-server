@@ -70,6 +70,15 @@ def test_every_pattern_reaches_its_own_intent(router):
                 assert match.slots[key] == value, pattern
 
 
+@pytest.mark.parametrize("text,expr", [
+    ("38 minus 9.", "38 minus 9."), ("Watt is 30 minus 11", "30 minus 11"), ("Der Rechner, 120 plus 7.", "120 plus 7."),
+    ("Wir haben 3 mal 4 Karten", None), ("Um 5 Uhr", None), ("Am 3. Mai", None),
+])
+def test_bare_expressions(router, text, expr):
+    match = router.route(text)
+    assert (match.slots["expr"] if match else None) == expr
+
+
 def test_prompt_is_inert(router):
     """Gibt Whisper bei Lärm den eigenen Prompt zurück, darf nichts passieren."""
     from voicectl.asr import COMMAND_PROMPT

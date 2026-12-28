@@ -18,8 +18,10 @@ from pathlib import Path
 
 import numpy as np
 
+from .audio.capture import load_file
 from .audio.vad import FRAME, RATE, speech_probabilities
 from .config import load_commands, load_settings, save_corrections
+from .desktop import ActionError
 from .nlu.normalize import FILLERS
 from .nlu.numbers_de import replace_number_words
 
@@ -142,18 +144,20 @@ def main(argv: list[str] | None = None) -> int:
     if not 0 <= args.von <= args.bis <= 10000:
         parser.error("--von und --bis passen nicht zusammen")
 
-    from faster_whisper.audio import decode_audio
-
     from .asr import create_engine
+
+    try:
+        parts = segments(load_file(args.datei))
+    except ActionError as e:
+        parser.error(str(e))
+    if not parts:
+        print("In der Aufnahme ist keine Sprache zu hören.")
+        return 1
 
     settings, commands = load_settings(), load_commands()
     if args.modell:
         settings["asr"]["model"] = args.modell
     engine = create_engine(settings["asr"], [], print)
-    parts = segments(decode_audio(str(args.datei), sampling_rate=RATE))
-    if not parts:
-        print("In der Aufnahme ist keine Sprache zu hören.")
-        return 1
     print(f"{len(parts)} Abschnitte, Erkennung: {engine.description}")
     heard: list[Heard] = []
     for part in parts:

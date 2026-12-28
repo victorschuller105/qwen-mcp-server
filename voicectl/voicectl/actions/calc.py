@@ -74,6 +74,7 @@ def normalize_expression(text: str) -> str:
     s = re.sub(r"[?!=;\"„“”]", " ", s)
     s = re.sub(r"[.,](?=\s|$)", " ", s).strip()
     s = _NOISE_END.sub("", _NOISE_START.sub("", s))
+    s = re.sub(r"(?<=\d)er(?!\w)", "", s)  # „77 plus 16er“
     # 3x4 / 3 x 4
     s = re.sub(r"(?<=\d)\s*x\s*(?=\d)", "*", s)
     # Operatorwörter vor den Zahlwörtern ersetzen, „komma“ gehört zur Zahl.

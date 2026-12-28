@@ -11,7 +11,7 @@ import yaml
 from voicectl import config
 from voicectl.actions.apps import build_index
 from voicectl.asr.whispercpp import WhisperCppEngine
-from voicectl.audio.capture import resample
+from voicectl.audio.capture import load_file, resample
 from voicectl.audio.vad import FRAME, RATE, Endpointer, trim
 from voicectl.calibrate import Heard, align, learnable, parse_heard, report
 from voicectl.desktop import ActionError
@@ -129,6 +129,33 @@ def test_resample():
     t = np.arange(48000) / 48000
     out = resample(np.sin(2 * np.pi * 440 * t).astype(np.float32), 48000)
     assert len(out) == RATE and np.argmax(np.abs(np.fft.rfft(out))) == 440
+
+
+@pytest.mark.parametrize("ending,codec", [("wav", "pcm_s16le"), ("mp3", "libmp3lame"), ("m4a", "aac")])
+def test_load_recordings(tmp_path, ending, codec):
+    """Stereo mit 44,1 kHz, wie es Handys und Windows aufnehmen."""
+    av = pytest.importorskip("av")
+    path = tmp_path / f"zahlen.{ending}"
+    tone = np.sin(2 * np.pi * 440 * np.arange(44100 * 2) / 44100) * 0.5
+    with av.open(str(path), "w") as out:
+        stream = out.add_stream(codec, rate=44100, layout="stereo")
+        pcm = (np.repeat(tone, 2) * 32767).astype(np.int16).reshape(1, -1)
+        frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="stereo")
+        frame.sample_rate = 44100
+        fifo = av.AudioFifo()
+        fifo.write(frame)
+        for part in fifo.read_many(1024, partial=True):
+            out.mux(stream.encode(part))
+        out.mux(stream.encode(None))
+    audio = load_file(path)
+    assert abs(len(audio) - 2 * RATE) < RATE // 5
+    assert abs(np.argmax(np.abs(np.fft.rfft(audio[:RATE]))) - 440) <= 1
+
+
+def test_load_broken_file(tmp_path):
+    (tmp_path / "x.m4a").write_bytes(b"kein Ton")
+    with pytest.raises(ActionError):
+        load_file(tmp_path / "x.m4a")
 
 
 def test_alter_pitch():

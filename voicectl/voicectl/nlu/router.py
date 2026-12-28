@@ -79,7 +79,17 @@ class Router:
             key = (score == 100, p.literals, score, -order)
             if best is None or key > best[0]:
                 best = key, Match(p.intent, {**slots, **dict(p.args)}, p.risk, score)
-        return best[1] if best else self._similar_phrase(words)
+        return best[1] if best else self._similar_phrase(words) or self._bare_expression(words, text)
+
+    def _bare_expression(self, words, text) -> Match | None:
+        """„38 minus 9“ ohne „rechne“, oder mit verhörtem Anfang („Watt is 30 minus 11“)."""
+        for word, start, _ in words[:3]:
+            expr = apply_corrections(text[start:], self.corrections)
+            if is_expression(expr):
+                return Match("calculate", {"expr": expr}, 0, 90.0)
+            if word.isdigit():
+                break
+        return None
 
     def _similar_phrase(self, words) -> Match | None:
         """„Zroll nach unten“: feste Sätze als Ganzes vergleichen. Nie für kritische Befehle."""

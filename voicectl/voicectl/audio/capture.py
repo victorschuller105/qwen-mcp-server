@@ -69,3 +69,21 @@ def resample(data: np.ndarray, rate: int) -> np.ndarray:
     smooth = np.convolve(data, np.ones(width) / width, mode="same")
     positions = np.arange(0, len(data), rate / RATE)
     return np.interp(positions, np.arange(len(data)), smooth).astype(np.float32)
+
+
+def load_file(path) -> np.ndarray:
+    """wav, mp3, m4a, ogg … als 16 kHz mono. Ersetzt faster_whisper.decode_audio, das an PyAV 19 scheitert."""
+    import av
+
+    resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE)
+    chunks = []
+    try:
+        with av.open(str(path)) as container:
+            if not container.streams.audio:
+                raise ActionError("Die Datei enthält keinen Ton")
+            for frame in container.decode(audio=0):
+                chunks += [f.to_ndarray().reshape(-1) for f in resampler.resample(frame)]
+            chunks += [f.to_ndarray().reshape(-1) for f in resampler.resample(None)]
+    except av.error.FFmpegError as e:
+        raise ActionError("Die Datei lässt sich nicht als Aufnahme lesen") from e
+    return np.concatenate(chunks) if chunks else np.zeros(0, np.float32)
