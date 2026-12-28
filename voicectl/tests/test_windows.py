@@ -1,5 +1,6 @@
 """Echte Windows-Aufrufe gegen ein eigenes Testfenster. Läuft nur auf einem Windows-Desktop."""
 
+import os
 import subprocess
 import sys
 import time
@@ -24,6 +25,26 @@ $b.Add_Click({ $f.Text = 'geklickt' })
 $f.Controls.Add($t); $f.Controls.Add($b); $f.Add_Shown({ $f.Activate(); $t.Focus() })
 [Windows.Forms.Application]::Run($f)
 """
+
+
+def own_process(test):
+    """Wie in der App: eine tkinter-Oberfläche je Prozess.
+
+    Mehrere Tk() nacheinander im selben Prozess scheitern in CI mitunter („Can't find a usable init.tcl“).
+    """
+    if os.environ.get("VOICECTL_OWN_PROCESS"):
+        return test
+
+    def run():
+        done = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", f"{__file__}::{test.__name__}"],
+            env={**os.environ, "VOICECTL_OWN_PROCESS": "1", "PYTHONIOENCODING": "utf-8"},
+            capture_output=True, encoding="utf-8", errors="replace", timeout=120,
+        )
+        assert done.returncode == 0 and "1 passed" in done.stdout, done.stdout + done.stderr
+
+    run.__name__, run.__doc__ = test.__name__, test.__doc__
+    return run
 
 
 @pytest.fixture(scope="module")
@@ -111,6 +132,7 @@ def test_mouse_click(desktop, form):
     wait_for(lambda: desktop.foreground().title == "geklickt", 5)
 
 
+@own_process
 def test_overlay_never_takes_focus(desktop, form):
     from voicectl.ui.overlay import Overlay
 
@@ -185,6 +207,7 @@ def test_hook_sees_and_ignores_injected_keys(desktop):
         hotkey.stop()
 
 
+@own_process
 def test_click_refuses_covered_spot(desktop, form):
     """Liegt etwas anderes darüber, darf der Klick nicht dort landen."""
     from voicectl.ui.overlay import Overlay
@@ -202,6 +225,7 @@ def test_click_refuses_covered_spot(desktop, form):
         overlay.root.destroy()
 
 
+@own_process
 def test_widget_and_dot_keep_focus(desktop, form, tmp_path):
     from voicectl.ui.overlay import Overlay
     from voicectl.ui.widget import StatusDot, Widget
@@ -235,6 +259,7 @@ def test_desktop_shortcut():
         path.unlink(missing_ok=True)
 
 
+@own_process
 def test_handsfree_in_the_real_app(monkeypatch):
     """F12: ein Befehl wird ausgeführt, ein Gespräch nur angezeigt, danach ist das Mikrofon zu."""
     import time
