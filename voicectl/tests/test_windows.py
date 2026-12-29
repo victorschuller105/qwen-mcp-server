@@ -237,6 +237,14 @@ def test_widget_and_dot_keep_focus(desktop, form, tmp_path):
         dot.set_state("ready")
         overlay.root.update()
         assert dot.window.winfo_viewable() and widget.window.winfo_viewable()
+        # Ein neuer Prozess darf beim Start nach vorne kommen. Danach nie wieder, auch nicht beim Einblenden.
+        assert desktop.activate(form.handle)
+        widget.show(False)
+        overlay.root.update()
+        widget.show(True)
+        dot.set_state("listening")
+        overlay.root.update()
+        assert desktop.foreground().handle == form.handle, "Einblenden nimmt den Fokus"
         # Einklappen per echtem Mausklick
         height = widget.window.winfo_height()
         x = widget.fold.winfo_rootx() + widget.fold.winfo_width() // 2
@@ -244,7 +252,7 @@ def test_widget_and_dot_keep_focus(desktop, form, tmp_path):
         win32._SetCursorPos(x, y)
         win32._send([win32._mouse(0x2), win32._mouse(0x4)])
         wait_for(lambda: overlay.root.update() or widget.window.winfo_height() < height, 5)
-        assert desktop.foreground().handle == form.handle
+        assert desktop.foreground().handle == form.handle, "Anklicken nimmt den Fokus"
     finally:
         overlay.root.destroy()
 
