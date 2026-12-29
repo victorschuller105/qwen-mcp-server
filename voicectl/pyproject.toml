@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voicectl"
+version = "0.1.0"
+description = "Windows-PC per deutscher Sprache steuern, lokal und offline"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "av>=14",
+    "faster-whisper>=1.2,<2",
+    "numpy>=2,<3",
+    "PyYAML>=6,<7",
+    "rapidfuzz>=3,<5",
+    "sounddevice>=0.5,<1",
+    "pynput>=1.8,<2; sys_platform == 'win32'",
+    "pystray>=0.19,<1; sys_platform == 'win32'",
+    "Pillow>=11; sys_platform == 'win32'",
+    "comtypes>=1.4; sys_platform == 'win32'",
+    "pycaw>=20251023; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+cuda = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
+dev = ["pytest>=8", "ruff"]
+build = ["pyinstaller>=6.10"]
+
+[project.scripts]
+voicectl = "voicectl.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["voicectl*"]
+
+[tool.setuptools.package-data]
+voicectl = ["config/*.yaml", "*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

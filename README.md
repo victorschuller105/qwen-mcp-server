@@ -1,3 +1,5 @@
+> **Weitere App in diesem Repository:** [voicectl](voicectl/README.md) steuert Windows per deutscher Sprache.
+
 # Qwen MCP Server
 
 A Model Context Protocol (MCP) server for Qwen desktop integration. This server provides tools and resources that Qwen can use for trading strategies and data analysis.
